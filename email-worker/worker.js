@@ -194,12 +194,22 @@ function netGalleyMeta(html) {
   }
 
   if (!result.genre) {
-    const genreSection = visibleText.match(/Archive Date[^\n]*\n([\s\S]{0,300}?)(?:\n\s*Talking about this book|\n\s*Description\b)/i);
+    // The category links sit between the archive-date row and the
+    // "Talking about this book" section. Strip the author/profile link
+    // and collect the category labels even when the HTML splits each link.
+    const genreSection = html.match(/Archive Date[\\s\\S]{0,500}?<\\/[^>]+>([\\s\\S]{0,1200}?)(?:Talking about this book)/i);
     if (genreSection) {
-      const genreLine = genreSection[1].split("\n")
-        .map(line => line.trim())
-        .find(line => line.includes("|") && !/talking about|eddy2wice/i.test(line));
-      if (genreLine) result.genre = cleanText(genreLine.replace(/\s*\|\s*/g, ", "), 500);
+      const genreText = cleanText(
+        genreSection[1]
+          .replace(/<a\\b[^>]*href=["'][^"']*(?:profile|user)[^"']*["'][^>]*>[\\s\\S]*?<\\/a>/gi, " ")
+          .replace(/<[^>]+>/g, " ")
+          .replace(/\\beddy2wice\\b/gi, " ")
+          .replace(/\\s*\\|\\s*/g, ", "),
+        500
+      );
+      if (genreText && !/^(?:talking about|description)$/i.test(genreText)) {
+        result.genre = genreText.replace(/^,+|,+$/g, "").trim();
+      }
     }
   }
 
