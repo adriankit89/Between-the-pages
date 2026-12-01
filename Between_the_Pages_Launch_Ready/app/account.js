@@ -196,10 +196,11 @@
     const original = window.arcRender;
     const wrapped = function() {
       const result = original.apply(this, arguments);
-      if (window.page === 'backup') {
+      if (document.querySelector('.arc-settings-grid')) {
         installPanel();
-        // Settings markup is rebuilt whenever the user leaves and returns.
-        // Re-apply the current Supabase session to the newly rendered panel.
+        // The settings page is rebuilt on navigation. Re-apply the current
+        // Supabase session to the fresh account panel so signed-in users do
+        // not briefly see the sign-in form again.
         refreshPanel();
       }
       return result;
