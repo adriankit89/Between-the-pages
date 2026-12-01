@@ -53,6 +53,66 @@ function parseApproval(email) {
   };
 }
 
+async function fetchNetGalleyAuthor(bookUrl) {
+  if (!bookUrl) return "";
+  let parsed;
+  try { parsed = new URL(bookUrl); } catch { return ""; }
+  if (parsed.protocol !== "https:" || parsed.hostname !== "www.netgalley.com" ||
+      !/^\/catalog\/book\/\d+\/?$/.test(parsed.pathname)) return "";
+
+  try {
+    const response = await fetch(parsed.toString(), {
+      headers: { accept: "text/html", "user-agent": "BetweenThePagesARCImporter/1.0" },
+      redirect: "manual"
+    });
+    if (!response.ok || !response.headers.get("content-type")?.includes("text/html")) return "";
+    const html = (await response.text()).slice(0, 1000000);
+
+    const decode = value => String(value || "")
+      .replace(/&amp;/gi, "&").replace(/&quot;/gi, '"')
+      .replace(/&#39;|&apos;/gi, "'").replace(/&lt;/gi, "<")
+      .replace(/&gt;/gi, ">").replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCharCode(parseInt(n, 16)))
+      .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
+      .trim();
+
+    const metaTags = html.match(/<meta\b[^>]*>/gi) || [];
+    for (const tag of metaTags) {
+      const name = (tag.match(/\b(?:name|property)\s*=\s*["']([^"']+)["']/i) || [])[1] || "";
+      if (!/^(author|article:author)$/i.test(name)) continue;
+      const value = (tag.match(/\bcontent\s*=\s*["']([^"']+)["']/i) || [])[1];
+      if (value && value.length <= 120) return decode(value);
+    }
+
+    const scripts = html.match(/<script\b[^>]*type=["']application\/ld\+json["'][^>]*>[\s\S]*?<\/script>/gi) || [];
+    const findAuthor = value => {
+      if (!value || typeof value !== "object") return "";
+      if (Array.isArray(value)) {
+        for (const item of value) { const found = findAuthor(item); if (found) return found; }
+        return "";
+      }
+      if (value.author) {
+        const authors = Array.isArray(value.author) ? value.author : [value.author];
+        for (const author of authors) {
+          const name = typeof author === "string" ? author : author?.name;
+          if (typeof name === "string" && name.trim().length <= 120) return name.trim();
+        }
+      }
+      for (const key of ["@graph", "mainEntity", "itemListElement"]) {
+        const found = findAuthor(value[key]);
+        if (found) return found;
+      }
+      return "";
+    };
+    for (const script of scripts) {
+      const jsonText = script.replace(/^<script\b[^>]*>/i, "").replace(/<\/script>$/i, "").trim();
+      try { const found = findAuthor(JSON.parse(jsonText)); if (found) return decode(found); } catch {}
+    }
+  } catch (error) {
+    console.warn("Could not retrieve NetGalley author:", error?.message || error);
+  }
+  return "";
+}
+
 async function verifyWebhook(request, rawBody, secret) {
   const id = request.headers.get("svix-id") || "";
   const timestamp = request.headers.get("svix-timestamp") || "";
@@ -126,6 +186,9 @@ export default {
       const email = await fetchReceivedEmail(event.data.email_id, env.RESEND_API_KEY);
       const details = parseApproval(email);
       if (!details || !details.title) return json({ received: true, imported: false, reason: "Not a recognised NetGalley approval email" });
+      if (!details.author && details.netgalley_url) {
+        details.author = await fetchNetGalleyAuthor(details.netgalley_url);
+      }
 
       const sourceEmail = extractEmail(email.from);
       if (!sourceEmail) return json({ error: "Could not identify the forwarding account email." }, 422);
