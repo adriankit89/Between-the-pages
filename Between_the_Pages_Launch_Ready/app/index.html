@@ -1611,7 +1611,7 @@ async function loadPendingArcImports(){
   try{
     pendingArcImportCache=await window.BTPAccount.listPendingArcImports();
     if(!pendingArcImportCache.length){host.innerHTML='<p class="arc-help">No pending approvals yet. New NetGalley approval emails will appear here.</p>';return}
-    host.innerHTML=pendingArcImportCache.map(item=>'<div class="arc-mini"><div class="arc-mini-title"><strong>'+esc(item.title)+'</strong><small>'+esc([item.author,item.publisher].filter(Boolean).join(' · ')||'Book details to check')+'</small><small>Received '+esc(arcWhen(item.received_at))+'</small></div><div class="arc-mini-end"><button type="button" onclick="addPendingArcImport(\''+esc(item.id)+'\')">Review &amp; add</button><button type="button" class="secondary small" onclick="dismissPendingArcImport(\''+esc(item.id)+'\')">Dismiss</button></div></div>').join('');
+    host.innerHTML=pendingArcImportCache.map(item=>'<div class="arc-mini"><div class="arc-mini-title"><strong>'+esc(item.title)+'</strong><small>'+esc([item.author,item.publisher].filter(Boolean).join(' · ')||'Book details to check')+'</small>'+(item.genre?'<small>Genre: '+esc(item.genre)+'</small>':'')+'<small>Received '+esc(arcWhen(item.received_at))+'</small></div><div class="arc-mini-end"><button type="button" onclick="addPendingArcImport(\''+esc(item.id)+'\')">Review &amp; add</button><button type="button" class="secondary small" onclick="dismissPendingArcImport(\''+esc(item.id)+'\')">Dismiss</button></div></div>').join('');
   }catch(error){host.innerHTML='<p class="arc-help">Could not load approvals: '+esc(error.message||'Please try again.')+'</p>'}
 }
 function addPendingArcImport(id){
@@ -1621,10 +1621,20 @@ function addPendingArcImport(id){
   form.elements.title.value=item.title||'';
   form.elements.author.value=item.author||'';
   form.elements.publisher.value=item.publisher||'';
+  form.elements.isbn.value=item.isbn||'';
+  form.elements.genre.value=item.genre||'';
   form.elements.isPreRelease.checked=true;
   if(item.netgalley_url)form.elements.netgalleyUrl.value=item.netgalley_url;
   const date=String(item.publication_date||'');
   if(/^\d{4}-\d{2}-\d{2}$/.test(date))form.elements.publicationDate.value=date;
+  else if(date){
+    const parsed=new Date(date);
+    if(!Number.isNaN(parsed.getTime())){
+      const y=parsed.getFullYear(),m=String(parsed.getMonth()+1).padStart(2,'0'),d=String(parsed.getDate()).padStart(2,'0');
+      form.elements.publicationDate.value=y+'-'+m+'-'+d;
+    }
+  }
+  if(item.cover_url&&/^https:\/\//i.test(item.cover_url))pendingBookMetaCover=item.cover_url;
   const note=document.createElement('p');note.className='arc-help';note.textContent='Imported from a NetGalley approval email. Check every detail and the exact edition before saving.';form.prepend(note);
 }
 async function dismissPendingArcImport(id){
