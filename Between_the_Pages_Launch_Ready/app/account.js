@@ -8,6 +8,7 @@
   let client = null;
   let authUser = null;
   let authReady = false;
+  let authMode = 'signin';
 
   const $ = (id) => document.getElementById(id);
   const safeText = (value) => String(value || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -21,6 +22,11 @@
     if (error) throw error;
     return data.session;
   };
+  const renderAuthMode = () => {
+    const signInPanel = $('btpSignInPanel'), createPanel = $('btpCreateAccountPanel');
+    if (signInPanel) signInPanel.hidden = authMode !== 'signin';
+    if (createPanel) createPanel.hidden = authMode !== 'create';
+  };
   const renderStatus = () => {
     const node = $('btpAccountStatus');
     if (!node) return;
@@ -32,6 +38,7 @@
     if (signed) signed.hidden = !authUser;
     if (forms) forms.hidden = !!authUser;
     if (signout) signout.hidden = !authUser;
+    renderAuthMode();
   };
   const refreshPanel = () => { renderStatus(); };
   async function cloudRequest(method, body) {
@@ -44,12 +51,15 @@
     });
     let result = {};
     try { result = await response.json(); } catch (_) {}
-    if (!response.ok) throw new Error(result.error || 'Cloud backup request failed (' + response.status + ').');
+    if (!response.ok) {
+      const diagnostics = [result.stage ? 'Stage: ' + result.stage : '', result.detail ? 'Detail: ' + result.detail : ''].filter(Boolean).join('\n');
+      throw new Error((result.error || 'Cloud backup request failed (' + response.status + ').') + (diagnostics ? '\n' + diagnostics : ''));
+    }
     return result;
   }
   async function signUp() {
     const email = $('btpAuthEmail')?.value.trim();
-    const password = $('btpAuthPassword')?.value || '';
+    const password = $('btpCreatePassword')?.value || '';
     const confirm = $('btpAuthConfirm')?.value || '';
     if (!email) return message('Enter your email address.', true);
     if (password.length < 8) return message('Your password must be at least 8 characters.', true);
@@ -103,21 +113,30 @@
   }
   async function restoreCloud() {
     if (!authUser) return message('Sign in to restore a cloud backup.', true);
-    if (!confirm('Restore your cloud backup onto this device? This replaces the library currently stored in this browser. Export a local backup first if you want to keep both.')) return;
     message('Checking your cloud backup…');
     try {
       const result = await cloudRequest('GET');
-      if (!result.backup || !Array.isArray(result.backup.books)) throw new Error('The cloud backup does not look like a valid Between the Pages library.');
-      data = result.backup;
-      if (typeof save !== 'function' || !save()) throw new Error('The cloud backup was downloaded, but this device could not save it. Export/import may be needed.');
-      data.yearChallenges = data.yearChallenges || {};
-      data.coverCache = data.coverCache || {};
-      data.coverSuggestions = data.coverSuggestions || {};
-      data.coverLocked = data.coverLocked || {};
-      data.settings = data.settings || {};
+      const backup = result.backup;
+      if (!backup || !Array.isArray(backup.books)) throw new Error('The cloud backup does not look like a valid Between the Pages library.');
+      const count = backup.books.length;
+      if (!confirm('Cloud backup found: ' + count + ' saved record' + (count === 1 ? '' : 's') + '. Restoring will replace the library currently stored in this browser. Export a local JSON backup first if you want to keep both. Continue?')) {
+        message('Cloud restore cancelled. Your current library has not been changed.');
+        return;
+      }
+      const previousData = data;
+      backup.yearChallenges = backup.yearChallenges || {};
+      backup.coverCache = backup.coverCache || {};
+      backup.coverSuggestions = backup.coverSuggestions || {};
+      backup.coverLocked = backup.coverLocked || {};
+      backup.settings = backup.settings || {};
+      data = backup;
+      if (typeof save !== 'function' || !save()) {
+        data = previousData;
+        throw new Error('The cloud backup was downloaded, but this device could not save it. Your existing library has been kept.');
+      }
       if (typeof applyTheme === 'function') applyTheme();
       if (typeof render === 'function') render();
-      message('Cloud backup restored. Your library is now saved on this device.');
+      message('Cloud backup restored (' + count + ' saved record' + (count === 1 ? '' : 's') + '). Your library is now saved on this device.');
     } catch (error) { message(error.message, true); }
   }
   function panelMarkup() {
@@ -128,12 +147,21 @@
         <p class="arc-help" id="btpAccountStatus" role="status" aria-live="polite">Connecting securely…</p>
         <div id="btpAuthForms">
           <div class="field"><label for="btpAuthEmail">Email address</label><input id="btpAuthEmail" type="email" autocomplete="email" placeholder="you@example.com"></div>
-          <div class="field"><label for="btpAuthPassword">Password</label><input id="btpAuthPassword" type="password" autocomplete="current-password" minlength="8" placeholder="At least 8 characters"></div>
-          <div class="field"><label for="btpAuthConfirm">Confirm password (for new accounts)</label><input id="btpAuthConfirm" type="password" autocomplete="new-password" minlength="8" placeholder="Enter your password again"></div>
-          <div class="arc-actions">
-            <button type="button" id="btpSignIn">Sign in</button>
-            <button type="button" class="secondary" id="btpSignUp">Create account</button>
-            <button type="button" class="secondary" id="btpForgot">Forgot password?</button>
+          <div id="btpSignInPanel">
+            <div class="field"><label for="btpAuthPassword">Password</label><input id="btpAuthPassword" type="password" autocomplete="current-password" placeholder="Your password"></div>
+            <div class="arc-actions">
+              <button type="button" id="btpSignIn">Sign in</button>
+              <button type="button" class="secondary" id="btpForgot">Forgot password?</button>
+              <button type="button" class="secondary" id="btpShowCreate">Create an account</button>
+            </div>
+          </div>
+          <div id="btpCreateAccountPanel" hidden>
+            <div class="field"><label for="btpCreatePassword">Create password</label><input id="btpCreatePassword" type="password" autocomplete="new-password" minlength="8" placeholder="At least 8 characters"></div>
+            <div class="field"><label for="btpAuthConfirm">Confirm password</label><input id="btpAuthConfirm" type="password" autocomplete="new-password" minlength="8" placeholder="Enter your password again"></div>
+            <div class="arc-actions">
+              <button type="button" id="btpSignUp">Create account</button>
+              <button type="button" class="secondary" id="btpShowSignIn">Back to sign in</button>
+            </div>
           </div>
         </div>
         <div id="btpSignedInActions" hidden>
@@ -151,12 +179,6 @@
     const container = document.querySelector('.arc-settings-grid');
     if (!container || $('btpAccountPanel')) return;
     container.insertAdjacentHTML('afterbegin', panelMarkup());
-    $('btpSignIn').addEventListener('click', signIn);
-    $('btpSignUp').addEventListener('click', signUp);
-    $('btpForgot').addEventListener('click', forgotPassword);
-    $('btpSignOut').addEventListener('click', signOut);
-    $('btpCloudBackup').addEventListener('click', backupDevice);
-    $('btpCloudRestore').addEventListener('click', restoreCloud);
     refreshPanel();
   }
   function hookSettings() {
@@ -174,10 +196,11 @@
     const original = window.arcRender;
     const wrapped = function() {
       const result = original.apply(this, arguments);
-      if (window.page === 'backup') {
+      if (document.querySelector('.arc-settings-grid')) {
         installPanel();
-        // Settings markup is rebuilt whenever the user leaves and returns.
-        // Re-apply the current Supabase session to the newly rendered panel.
+        // The settings page is rebuilt on navigation. Re-apply the current
+        // Supabase session to the fresh account panel so signed-in users do
+        // not briefly see the sign-in form again.
         refreshPanel();
       }
       return result;
@@ -191,6 +214,8 @@
       const id = event.target?.id;
       const actions = {
         btpSignIn: signIn, btpSignUp: signUp, btpForgot: forgotPassword,
+        btpShowCreate: () => { authMode = 'create'; renderAuthMode(); message('Create your account with a password of at least 8 characters.'); },
+        btpShowSignIn: () => { authMode = 'signin'; renderAuthMode(); message(''); },
         btpSignOut: signOut, btpCloudBackup: backupDevice, btpCloudRestore: restoreCloud
       };
       if (actions[id]) actions[id]();
@@ -263,6 +288,23 @@
     show();
   }
 
+  async function listPendingArcImports() {
+    if (!authUser || !client) throw new Error('Sign in to view your pending ARC imports.');
+    const { data, error } = await client.from('pending_arc_imports')
+      .select('id,title,author,publisher,publication_date,netgalley_url,subject,received_at,status')
+      .eq('status', 'pending').order('received_at', { ascending: false });
+    if (error) throw error;
+    return data || [];
+  }
+  async function updatePendingArcImport(id, status) {
+    if (!authUser || !client) throw new Error('Sign in to manage ARC imports.');
+    if (!['imported', 'dismissed'].includes(status)) throw new Error('Invalid import status.');
+    const { data, error } = await client.from('pending_arc_imports')
+      .update({ status }).eq('id', id).select('id,status').single();
+    if (error) throw error;
+    return data;
+  }
+
   function start() {
     if (!window.supabase?.createClient) {
       const tag = document.createElement('script');
@@ -273,6 +315,11 @@
       return;
     }
     client = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+    window.BTPAccount = {
+      isSignedIn: () => !!authUser,
+      listPendingArcImports,
+      updatePendingArcImport
+    };
     hookSettings();
     hookRender();
     bindPanelEvents();
@@ -281,11 +328,13 @@
       authUser = data?.session?.user || null;
       authReady = true;
       refreshPanel();
+      if (typeof window.loadPendingArcImports === 'function') window.loadPendingArcImports();
     });
     client.auth.onAuthStateChange((_event, sessionValue) => {
       authUser = sessionValue?.user || null;
       authReady = true;
       refreshPanel();
+      if (typeof window.loadPendingArcImports === 'function') window.loadPendingArcImports();
     });
     addRecoveryPasswordForm();
     if (new URLSearchParams(window.location.search).get('resetPassword') === '1') {
