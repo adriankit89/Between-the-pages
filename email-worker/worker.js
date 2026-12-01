@@ -167,12 +167,49 @@ function netGalleyMeta(html) {
     result.author ||= firstString(book.author);
     result.publisher ||= firstString(book.publisher);
     result.publication_date ||= cleanText(book.datePublished || "", 60);
-    result.isbn ||= preferredIsbn(book.isbn);
     result.cover_url ||= validHttpUrl(firstString(book.image));
     result.description ||= cleanText(book.description || "", 6000);
     if (/netgalley helps publishers and authors promote/i.test(result.description)) result.description = "";
     result.genre ||= cleanText(firstString(book.genre), 500);
   }
+
+  // NetGalley often renders the useful catalogue details in visible page text
+  // rather than metadata tags or JSON-LD.
+  const visibleText = decodeHtml(html
+    .replace(/<script\\b[\\s\\S]*?<\\/script>/gi, " ")
+    .replace(/<style\\b[\\s\\S]*?<\\/style>/gi, " ")
+    .replace(/<[^>]+>/g, "\\n")
+    .replace(/[ \\t]+/g, " ")
+    .replace(/\\n{2,}/g, "\\n"))
+    .replace(/\\r/g, "\\n");
+
+  const visibleAuthor = visibleText.match(/(?:^|\\n)\\s*by\\s+([^\\n]{2,100})/im);
+  if (!result.author && visibleAuthor) {
+    result.author = cleanText(visibleAuthor[1], 120);
+  }
+
+  const visibleDate = visibleText.match(/\\bPub\\s+Date\\s+([^|\\n]{4,50})/i);
+  if (!result.publication_date && visibleDate) {
+    result.publication_date = cleanText(visibleDate[1], 60);
+  }
+
+  if (!result.genre) {
+    const genreSection = visibleText.match(/(?:Archive Date[^\\n]*\\n)([\\s\\S]{0,180}?)(?:\\n\\s*Description\\b)/i);
+    if (genreSection) {
+      result.genre = cleanText(genreSection[1].replace(/\\s*\\|\\s*/g, ", "), 500);
+    }
+  }
+
+  if (!result.description) {
+    const descriptionSection = visibleText.match(/\\bDescription\\s*\\n([\\s\\S]{40,5000}?)(?:\\n\\s*(?:Available Editions|Available on NetGalley|Additional Information)\\b)/i);
+    if (descriptionSection) {
+      const description = cleanText(descriptionSection[1], 6000);
+      if (!/netgalley helps publishers and authors promote/i.test(description)) {
+        result.description = description;
+      }
+    }
+  }
+
   return result;
 }
 
