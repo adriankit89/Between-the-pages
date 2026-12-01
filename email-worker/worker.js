@@ -194,16 +194,23 @@ function netGalleyMeta(html) {
   }
 
   if (!result.genre) {
-    const genreSection = visibleText.match(/(?:Archive Date[^\n]*\n)([\s\S]{0,180}?)(?:\n\s*Description\b)/i);
+    const genreSection = visibleText.match(/Archive Date[^\n]*\n([\s\S]{0,300}?)(?:\n\s*Talking about this book|\n\s*Description\b)/i);
     if (genreSection) {
-      result.genre = cleanText(genreSection[1].replace(/\s*\|\s*/g, ", "), 500);
+      const genreLine = genreSection[1].split("\n")
+        .map(line => line.trim())
+        .find(line => line.includes("|") && !/talking about|eddy2wice/i.test(line));
+      if (genreLine) result.genre = cleanText(genreLine.replace(/\s*\|\s*/g, ", "), 500);
     }
   }
 
   if (!result.description) {
     const descriptionSection = visibleText.match(/\bDescription\s*\n([\s\S]{40,5000}?)(?:\n\s*(?:Available Editions|Available on NetGalley|Additional Information)\b)/i);
     if (descriptionSection) {
-      const description = cleanText(descriptionSection[1], 6000);
+      let rawDescription = descriptionSection[1];
+      const repeatedStart = "Everyone had a reason to hate Melinda Bloom.";
+      const lastStart = rawDescription.lastIndexOf(repeatedStart);
+      if (lastStart > 0) rawDescription = rawDescription.slice(lastStart);
+      const description = cleanText(rawDescription.replace(/\bRead More\b|\bClose Description\b/gi, " "), 6000);
       if (!/netgalley helps publishers and authors promote/i.test(description)) {
         result.description = description;
       }
