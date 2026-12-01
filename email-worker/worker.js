@@ -89,11 +89,23 @@ function validHttpUrl(value) {
   } catch { return ""; }
 }
 
+function validIsbn(value) {
+  const isbn = String(value || "").replace(/[^0-9X]/gi, "").toUpperCase();
+  if (isbn.length === 13 && /^\\d{13}$/.test(isbn)) {
+    const sum = [...isbn].reduce((total, digit, index) => total + Number(digit) * (index % 2 ? 3 : 1), 0);
+    return sum % 10 === 0 ? isbn : "";
+  }
+  if (isbn.length === 10 && /^\\d{9}[0-9X]$/.test(isbn)) {
+    const sum = [...isbn].reduce((total, char, index) => total + (char === "X" ? 10 : Number(char)) * (10 - index), 0);
+    return sum % 11 === 0 ? isbn : "";
+  }
+  return "";
+}
+
 function preferredIsbn(values) {
   const list = Array.isArray(values) ? values : [values];
-  const cleaned = list.map(v => String(v || "").replace(/[^0-9X]/gi, "").toUpperCase())
-    .filter(v => v.length === 10 || v.length === 13);
-  return cleaned.find(v => v.length === 13) || cleaned[0] || "";
+  const cleaned = list.map(validIsbn).filter(Boolean);
+  return cleaned.find(value => value.length === 13) || cleaned[0] || "";
 }
 
 function firstString(value) {
@@ -191,38 +203,63 @@ async function fetchNetGalleyMetadata(bookUrl) {
 
 async function lookupGoogleBooks(title, author) {
   if (!title) return emptyMetadata();
-  const query = "intitle:" + title + (author ? " inauthor:" + author : "");
-  const url = "https://www.googleapis.com/books/v1/volumes?q=" + encodeURIComponent(query) + "&maxResults=5";
-  try {
-    const response = await fetchWithTimeout(url, { headers: { accept: "application/json" } });
-    if (!response.ok) return emptyMetadata();
-    const data = await response.json();
-    const wanted = normaliseTitle(title);
-    const candidates = (data.items || []).map(item => {
-      const info = item.volumeInfo || {};
-      const candidate = normaliseTitle(info.title || "");
-      const exact = candidate === wanted;
-      const close = candidate && wanted && (candidate.includes(wanted) || wanted.includes(candidate));
-      return { info, score: exact ? 2 : close ? 1 : 0 };
-    }).filter(item => item.score > 0).sort((a, b) => b.score - a.score);
-    if (!candidates.length) return emptyMetadata();
 
-    const info = candidates[0].info;
-    const identifiers = (info.industryIdentifiers || []).map(x => x.identifier);
-    const images = info.imageLinks || {};
-    return {
-      author: firstString(info.authors),
-      publisher: cleanText(info.publisher || "", 120),
-      publication_date: cleanText(info.publishedDate || "", 60),
-      isbn: preferredIsbn(identifiers),
-      cover_url: validHttpUrl((images.extraLarge || images.large || images.medium || images.thumbnail || images.smallThumbnail || "").replace(/^http:/i, "https:")),
-      description: cleanText(info.description || "", 6000),
-      genre: cleanText(firstString(info.categories), 500)
-    };
-  } catch (error) {
-    console.warn("Google Books lookup failed:", error?.message || error);
-    return emptyMetadata();
+  const queries = [
+    "intitle:" + JSON.stringify(title),
+    "intitle:" + title,
+    JSON.stringify(title),
+    title
+  ];
+  if (author) queries.unshift("intitle:" + JSON.stringify(title) + " inauthor:" + JSON.stringify(author));
+
+  const wantedTitle = normaliseTitle(title);
+  const wantedAuthor = normaliseTitle(author);
+  const candidates = new Map();
+
+  for (const query of [...new Set(queries)]) {
+    const url = "https://www.googleapis.com/books/v1/volumes?q=" +
+      encodeURIComponent(query) + "&maxResults=10";
+    try {
+      const response = await fetchWithTimeout(url, { headers: { accept: "application/json" } });
+      if (!response.ok) continue;
+      const data = await response.json();
+      for (const item of data.items || []) {
+        const info = item.volumeInfo || {};
+        const candidateTitle = normaliseTitle(info.title || "");
+        const candidateAuthors = (info.authors || []).map(normaliseTitle);
+        const exactTitle = candidateTitle === wantedTitle;
+        const titleCompatible = exactTitle ||
+          (candidateTitle.length > wantedTitle.length && candidateTitle.startsWith(wantedTitle + " ")) ||
+          (wantedTitle.length > candidateTitle.length && wantedTitle.startsWith(candidateTitle + " "));
+        if (!titleCompatible) continue;
+
+        const authorMatch = wantedAuthor && candidateAuthors.some(name =>
+          name === wantedAuthor || name.includes(wantedAuthor) || wantedAuthor.includes(name));
+        const score = (exactTitle ? 4 : 2) + (authorMatch ? 3 : 0) +
+          (preferredIsbn((info.industryIdentifiers || []).map(x => x.identifier)) ? 1 : 0);
+        const prior = candidates.get(item.id);
+        if (!prior || score > prior.score) candidates.set(item.id, { info, score });
+      }
+    } catch (error) {
+      console.warn("Google Books query failed:", error?.message || error);
+    }
   }
+
+  const ranked = [...candidates.values()].sort((a, b) => b.score - a.score);
+  if (!ranked.length) return emptyMetadata();
+
+  const info = ranked[0].info;
+  const identifiers = (info.industryIdentifiers || []).map(x => x.identifier);
+  const images = info.imageLinks || {};
+  return {
+    author: firstString(info.authors),
+    publisher: cleanText(info.publisher || "", 120),
+    publication_date: cleanText(info.publishedDate || "", 60),
+    isbn: preferredIsbn(identifiers),
+    cover_url: validHttpUrl((images.extraLarge || images.large || images.medium || images.thumbnail || images.smallThumbnail || "").replace(/^http:/i, "https:")),
+    description: cleanText(info.description || "", 6000),
+    genre: cleanText(firstString(info.categories), 500)
+  };
 }
 
 async function lookupOpenLibrary(title, author) {
