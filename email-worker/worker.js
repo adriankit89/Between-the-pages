@@ -41,17 +41,19 @@ function parseApproval(email) {
   const title = titleMatch ? titleMatch[1].trim().replace(/[.!]+$/, "") : "";
   const text = plainText(email);
   const authorMatch = text.match(/(?:^|\n)\s*(?:by|author\s*:)\s*([^\n]{2,100})/im);
-  const publisherMatch = text.match(/(?:publisher|published by)\s*:?\s*([^\n]{2,100})/i)
-    || subject.match(/\bfrom\s+(.+)$/i);
-  const dateMatch = text.match(/(?:publication date|pub date|publication|on sale)\s*:?\s*([^\n]{4,50})/i);
+  const publisherMatch = text.match(/(?:^|\n)\s*(?:publisher|published by)\s*:\s*([^\n]{2,100})/im);
+  const dateMatch = text.match(/(?:^|\n)\s*(?:publication date|pub date|on sale date)\s*:\s*([^\n]{4,50})/im);
   const linkMatch = (text + " " + String(email.html || "")).match(/https?:\/\/www\.netgalley\.com\/catalog\/book\/\d+[^\s"'<>]*/i);
   const author = authorMatch ? authorMatch[1].replace(/\s*[|•].*$/, "").trim() : "";
   const publisher = publisherMatch ? publisherMatch[1].replace(/<[^>]*>/g, "").trim().slice(0, 120) : "";
+  const publisherValue = publisherMatch ? publisherMatch[1].trim().slice(0, 120) : "";
+  const dateValue = dateMatch ? dateMatch[1].trim().slice(0, 60) : "";
+  const plausibleDate = /(?:19|20)\d{2}|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i.test(dateValue);
   return {
     title: title.slice(0, 240),
     author: author.slice(0, 120),
-    publisher,
-    publication_date: dateMatch ? dateMatch[1].trim().slice(0, 60) : "",
+    publisher: publisherValue,
+    publication_date: plausibleDate ? dateValue : "",
     netgalley_url: linkMatch ? linkMatch[0].replace(/[),.]+$/, "") : ""
   };
 }
@@ -143,6 +145,7 @@ function netGalleyMeta(html) {
   }
   result.author = cleanText(meta.author || meta["article:author"], 120);
   result.description = cleanText(meta["og:description"] || meta.description, 6000);
+  if (/netgalley helps publishers and authors promote/i.test(result.description)) result.description = "";
   result.cover_url = validHttpUrl(meta["og:image"] || meta["twitter:image"]);
   result.publisher = cleanText(meta["book:publisher"] || meta.publisher, 120);
   result.isbn = preferredIsbn(meta["book:isbn"] || meta.isbn);
@@ -155,6 +158,7 @@ function netGalleyMeta(html) {
     result.isbn ||= preferredIsbn(book.isbn);
     result.cover_url ||= validHttpUrl(firstString(book.image));
     result.description ||= cleanText(book.description || "", 6000);
+    if (/netgalley helps publishers and authors promote/i.test(result.description)) result.description = "";
     result.genre ||= cleanText(firstString(book.genre), 500);
   }
   return result;
