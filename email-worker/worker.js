@@ -1,14 +1,17 @@
+
 /**
  * Between the Pages — inbound NetGalley email worker.
  *
- * Required Worker secrets/variables:
+ * Required Worker secrets:
  *   RESEND_API_KEY
- *   SUPABASE_URL
  *   SUPABASE_SERVICE_ROLE_KEY
+ *   RESEND_WEBHOOK_SECRET
  *
- * Resend sends metadata only; this worker retrieves the full message,
- * extracts conservative book metadata, and stores a pending import.
+ * Supabase URL is hard-coded because it is not a secret.
  */
+
+const SUPABASE_URL = "https://vhuzxjzijliwfogvjacc.supabase.co";
+
 const json = (data, status = 200) => new Response(JSON.stringify(data), {
   status, headers: { "content-type": "application/json; charset=utf-8" }
 });
@@ -147,7 +150,7 @@ async function fetchReceivedEmail(emailId, apiKey) {
 }
 
 async function storePending(env, row) {
-  const base = env.SUPABASE_URL.replace(/\/+$/, "");
+  const base = SUPABASE_URL.replace(/\/+$/, "");
   const response = await fetch(base + "/rest/v1/pending_arc_imports?on_conflict=resend_email_id", {
     method: "POST",
     headers: {
@@ -172,7 +175,7 @@ export default {
     }
     if (request.method !== "POST" || url.pathname !== "/") return json({ error: "Not found" }, 404);
     try {
-      const requiredSettings = ["RESEND_API_KEY", "SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "RESEND_WEBHOOK_SECRET"];
+      const requiredSettings = ["RESEND_API_KEY", "SUPABASE_SERVICE_ROLE_KEY", "RESEND_WEBHOOK_SECRET"];
       const missingSettings = requiredSettings.filter(name => !env[name] || !String(env[name]).trim());
       if (missingSettings.length) {
         return json({ error: "Email worker is missing required settings.", missing: missingSettings }, 503);
