@@ -8,6 +8,7 @@
   let client = null;
   let authUser = null;
   let authReady = false;
+  let authMode = 'signin';
 
   const $ = (id) => document.getElementById(id);
   const safeText = (value) => String(value || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -21,6 +22,11 @@
     if (error) throw error;
     return data.session;
   };
+  const renderAuthMode = () => {
+    const signInPanel = $('btpSignInPanel'), createPanel = $('btpCreateAccountPanel');
+    if (signInPanel) signInPanel.hidden = authMode !== 'signin';
+    if (createPanel) createPanel.hidden = authMode !== 'create';
+  };
   const renderStatus = () => {
     const node = $('btpAccountStatus');
     if (!node) return;
@@ -32,6 +38,7 @@
     if (signed) signed.hidden = !authUser;
     if (forms) forms.hidden = !!authUser;
     if (signout) signout.hidden = !authUser;
+    renderAuthMode();
   };
   const refreshPanel = () => { renderStatus(); };
   async function cloudRequest(method, body) {
@@ -52,7 +59,7 @@
   }
   async function signUp() {
     const email = $('btpAuthEmail')?.value.trim();
-    const password = $('btpAuthPassword')?.value || '';
+    const password = $('btpCreatePassword')?.value || '';
     const confirm = $('btpAuthConfirm')?.value || '';
     if (!email) return message('Enter your email address.', true);
     if (password.length < 8) return message('Your password must be at least 8 characters.', true);
@@ -140,12 +147,21 @@
         <p class="arc-help" id="btpAccountStatus" role="status" aria-live="polite">Connecting securely…</p>
         <div id="btpAuthForms">
           <div class="field"><label for="btpAuthEmail">Email address</label><input id="btpAuthEmail" type="email" autocomplete="email" placeholder="you@example.com"></div>
-          <div class="field"><label for="btpAuthPassword">Password</label><input id="btpAuthPassword" type="password" autocomplete="current-password" minlength="8" placeholder="At least 8 characters"></div>
-          <div class="field"><label for="btpAuthConfirm">Confirm password (for new accounts)</label><input id="btpAuthConfirm" type="password" autocomplete="new-password" minlength="8" placeholder="Enter your password again"></div>
-          <div class="arc-actions">
-            <button type="button" id="btpSignIn">Sign in</button>
-            <button type="button" class="secondary" id="btpSignUp">Create account</button>
-            <button type="button" class="secondary" id="btpForgot">Forgot password?</button>
+          <div id="btpSignInPanel">
+            <div class="field"><label for="btpAuthPassword">Password</label><input id="btpAuthPassword" type="password" autocomplete="current-password" placeholder="Your password"></div>
+            <div class="arc-actions">
+              <button type="button" id="btpSignIn">Sign in</button>
+              <button type="button" class="secondary" id="btpForgot">Forgot password?</button>
+              <button type="button" class="secondary" id="btpShowCreate">Create an account</button>
+            </div>
+          </div>
+          <div id="btpCreateAccountPanel" hidden>
+            <div class="field"><label for="btpCreatePassword">Create password</label><input id="btpCreatePassword" type="password" autocomplete="new-password" minlength="8" placeholder="At least 8 characters"></div>
+            <div class="field"><label for="btpAuthConfirm">Confirm password</label><input id="btpAuthConfirm" type="password" autocomplete="new-password" minlength="8" placeholder="Enter your password again"></div>
+            <div class="arc-actions">
+              <button type="button" id="btpSignUp">Create account</button>
+              <button type="button" class="secondary" id="btpShowSignIn">Back to sign in</button>
+            </div>
           </div>
         </div>
         <div id="btpSignedInActions" hidden>
@@ -197,6 +213,8 @@
       const id = event.target?.id;
       const actions = {
         btpSignIn: signIn, btpSignUp: signUp, btpForgot: forgotPassword,
+        btpShowCreate: () => { authMode = 'create'; renderAuthMode(); message('Create your account with a password of at least 8 characters.'); },
+        btpShowSignIn: () => { authMode = 'signin'; renderAuthMode(); message(''); },
         btpSignOut: signOut, btpCloudBackup: backupDevice, btpCloudRestore: restoreCloud
       };
       if (actions[id]) actions[id]();
