@@ -1,4 +1,3 @@
-
 /**
  * Between the Pages — inbound NetGalley email worker.
  *
@@ -11,6 +10,7 @@
  */
 
 const SUPABASE_URL = "https://vhuzxjzijliwfogvjacc.supabase.co";
+const LOOKUP_TIMEOUT_MS = 4500;
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), {
   status, headers: { "content-type": "application/json; charset=utf-8" }
@@ -51,69 +51,252 @@ function parseApproval(email) {
     title: title.slice(0, 240),
     author: author.slice(0, 120),
     publisher,
-    publication_date: dateMatch ? dateMatch[1].trim().slice(0, 60) : null,
-    netgalley_url: linkMatch ? linkMatch[0].replace(/[),.]+$/, "") : null
+    publication_date: dateMatch ? dateMatch[1].trim().slice(0, 60) : "",
+    netgalley_url: linkMatch ? linkMatch[0].replace(/[),.]+$/, "") : ""
   };
 }
 
-async function fetchNetGalleyAuthor(bookUrl) {
-  if (!bookUrl) return "";
+function emptyMetadata() {
+  return { author: "", publisher: "", publication_date: "", isbn: "", cover_url: "", description: "", genre: "" };
+}
+
+function decodeHtml(value) {
+  return String(value || "")
+    .replace(/&amp;/gi, "&").replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'").replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
+    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+    .trim();
+}
+
+function cleanText(value, max = 6000) {
+  if (typeof value !== "string") return "";
+  return decodeHtml(value.replace(/<[^>]*>/g, " ")).replace(/\s+/g, " ").trim().slice(0, max);
+}
+
+function normaliseTitle(value) {
+  return String(value || "").toLowerCase().normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+function validHttpUrl(value) {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && url.hostname.length > 0 ? url.toString() : "";
+  } catch { return ""; }
+}
+
+function preferredIsbn(values) {
+  const list = Array.isArray(values) ? values : [values];
+  const cleaned = list.map(v => String(v || "").replace(/[^0-9X]/gi, "").toUpperCase())
+    .filter(v => v.length === 10 || v.length === 13);
+  return cleaned.find(v => v.length === 13) || cleaned[0] || "";
+}
+
+function firstString(value) {
+  if (typeof value === "string") return cleanText(value, 1000);
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const found = firstString(item);
+      if (found) return found;
+    }
+  }
+  if (value && typeof value === "object") return cleanText(value.name || value['@id'] || "", 1000);
+  return "";
+}
+
+function extractJsonLd(html) {
+  const scripts = html.match(/<script\b[^>]*type=["']application\/ld\+json["'][^>]*>[\s\S]*?<\/script>/gi) || [];
+  const findBook = value => {
+    if (!value || typeof value !== "object") return null;
+    if (Array.isArray(value)) {
+      for (const item of value) { const found = findBook(item); if (found) return found; }
+      return null;
+    }
+    const type = value["@type"];
+    if ((Array.isArray(type) ? type : [type]).some(t => /book/i.test(String(t || "")))) return value;
+    for (const key of ["@graph", "mainEntity", "mainEntityOfPage", "itemListElement"]) {
+      const found = findBook(value[key]);
+      if (found) return found;
+    }
+    return null;
+  };
+  for (const script of scripts) {
+    const raw = script.replace(/^<script\b[^>]*>/i, "").replace(/<\/script>$/i, "").trim();
+    try {
+      const found = findBook(JSON.parse(raw));
+      if (found) return found;
+    } catch {}
+  }
+  return null;
+}
+
+function netGalleyMeta(html) {
+  const result = emptyMetadata();
+  const tags = html.match(/<meta\b[^>]*>/gi) || [];
+  const meta = {};
+  for (const tag of tags) {
+    const key = (tag.match(/\b(?:name|property)\s*=\s*["']([^"']+)["']/i) || [])[1] || "";
+    const value = (tag.match(/\bcontent\s*=\s*["']([^"']*)["']/i) || [])[1] || "";
+    if (key && value) meta[key.toLowerCase()] = decodeHtml(value);
+  }
+  result.author = cleanText(meta.author || meta["article:author"], 120);
+  result.description = cleanText(meta["og:description"] || meta.description, 6000);
+  result.cover_url = validHttpUrl(meta["og:image"] || meta["twitter:image"]);
+  result.publisher = cleanText(meta["book:publisher"] || meta.publisher, 120);
+  result.isbn = preferredIsbn(meta["book:isbn"] || meta.isbn);
+
+  const book = extractJsonLd(html);
+  if (book) {
+    result.author ||= firstString(book.author);
+    result.publisher ||= firstString(book.publisher);
+    result.publication_date ||= cleanText(book.datePublished || "", 60);
+    result.isbn ||= preferredIsbn(book.isbn);
+    result.cover_url ||= validHttpUrl(firstString(book.image));
+    result.description ||= cleanText(book.description || "", 6000);
+    result.genre ||= cleanText(firstString(book.genre), 500);
+  }
+  return result;
+}
+
+async function fetchWithTimeout(url, options = {}) {
+  return fetch(url, { ...options, signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS) });
+}
+
+async function fetchNetGalleyMetadata(bookUrl) {
+  if (!bookUrl) return emptyMetadata();
   let parsed;
-  try { parsed = new URL(bookUrl); } catch { return ""; }
+  try { parsed = new URL(bookUrl); } catch { return emptyMetadata(); }
   if (parsed.protocol !== "https:" || parsed.hostname !== "www.netgalley.com" ||
-      !/^\/catalog\/book\/\d+\/?$/.test(parsed.pathname)) return "";
+      !/^\/catalog\/book\/\d+\/?$/.test(parsed.pathname)) return emptyMetadata();
 
   try {
-    const response = await fetch(parsed.toString(), {
-      headers: { accept: "text/html", "user-agent": "BetweenThePagesARCImporter/1.0" },
+    const response = await fetchWithTimeout(parsed.toString(), {
+      headers: { accept: "text/html", "user-agent": "BetweenThePagesARCImporter/1.1" },
       redirect: "manual"
     });
-    if (!response.ok || !response.headers.get("content-type")?.includes("text/html")) return "";
+    if (!response.ok || !response.headers.get("content-type")?.includes("text/html")) return emptyMetadata();
     const html = (await response.text()).slice(0, 1000000);
-
-    const decode = value => String(value || "")
-      .replace(/&amp;/gi, "&").replace(/&quot;/gi, '"')
-      .replace(/&#39;|&apos;/gi, "'").replace(/&lt;/gi, "<")
-      .replace(/&gt;/gi, ">").replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCharCode(parseInt(n, 16)))
-      .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
-      .trim();
-
-    const metaTags = html.match(/<meta\b[^>]*>/gi) || [];
-    for (const tag of metaTags) {
-      const name = (tag.match(/\b(?:name|property)\s*=\s*["']([^"']+)["']/i) || [])[1] || "";
-      if (!/^(author|article:author)$/i.test(name)) continue;
-      const value = (tag.match(/\bcontent\s*=\s*["']([^"']+)["']/i) || [])[1];
-      if (value && value.length <= 120) return decode(value);
-    }
-
-    const scripts = html.match(/<script\b[^>]*type=["']application\/ld\+json["'][^>]*>[\s\S]*?<\/script>/gi) || [];
-    const findAuthor = value => {
-      if (!value || typeof value !== "object") return "";
-      if (Array.isArray(value)) {
-        for (const item of value) { const found = findAuthor(item); if (found) return found; }
-        return "";
-      }
-      if (value.author) {
-        const authors = Array.isArray(value.author) ? value.author : [value.author];
-        for (const author of authors) {
-          const name = typeof author === "string" ? author : author?.name;
-          if (typeof name === "string" && name.trim().length <= 120) return name.trim();
-        }
-      }
-      for (const key of ["@graph", "mainEntity", "itemListElement"]) {
-        const found = findAuthor(value[key]);
-        if (found) return found;
-      }
-      return "";
-    };
-    for (const script of scripts) {
-      const jsonText = script.replace(/^<script\b[^>]*>/i, "").replace(/<\/script>$/i, "").trim();
-      try { const found = findAuthor(JSON.parse(jsonText)); if (found) return decode(found); } catch {}
-    }
+    return netGalleyMeta(html);
   } catch (error) {
-    console.warn("Could not retrieve NetGalley author:", error?.message || error);
+    console.warn("Could not retrieve NetGalley metadata:", error?.message || error);
+    return emptyMetadata();
   }
-  return "";
+}
+
+async function lookupGoogleBooks(title, author) {
+  if (!title) return emptyMetadata();
+  const query = "intitle:" + title + (author ? " inauthor:" + author : "");
+  const url = "https://www.googleapis.com/books/v1/volumes?q=" + encodeURIComponent(query) + "&maxResults=5";
+  try {
+    const response = await fetchWithTimeout(url, { headers: { accept: "application/json" } });
+    if (!response.ok) return emptyMetadata();
+    const data = await response.json();
+    const wanted = normaliseTitle(title);
+    const candidates = (data.items || []).map(item => {
+      const info = item.volumeInfo || {};
+      const candidate = normaliseTitle(info.title || "");
+      const exact = candidate === wanted;
+      const close = candidate && wanted && (candidate.includes(wanted) || wanted.includes(candidate));
+      return { info, score: exact ? 2 : close ? 1 : 0 };
+    }).filter(item => item.score > 0).sort((a, b) => b.score - a.score);
+    if (!candidates.length) return emptyMetadata();
+
+    const info = candidates[0].info;
+    const identifiers = (info.industryIdentifiers || []).map(x => x.identifier);
+    const images = info.imageLinks || {};
+    return {
+      author: firstString(info.authors),
+      publisher: cleanText(info.publisher || "", 120),
+      publication_date: cleanText(info.publishedDate || "", 60),
+      isbn: preferredIsbn(identifiers),
+      cover_url: validHttpUrl((images.extraLarge || images.large || images.medium || images.thumbnail || images.smallThumbnail || "").replace(/^http:/i, "https:")),
+      description: cleanText(info.description || "", 6000),
+      genre: cleanText(firstString(info.categories), 500)
+    };
+  } catch (error) {
+    console.warn("Google Books lookup failed:", error?.message || error);
+    return emptyMetadata();
+  }
+}
+
+async function lookupOpenLibrary(title, author) {
+  if (!title) return emptyMetadata();
+  const query = new URL("https://openlibrary.org/search.json");
+  query.searchParams.set("title", title);
+  if (author) query.searchParams.set("author", author);
+  query.searchParams.set("limit", "5");
+  try {
+    const response = await fetchWithTimeout(query.toString(), { headers: { accept: "application/json" } });
+    if (!response.ok) return emptyMetadata();
+    const data = await response.json();
+    const wanted = normaliseTitle(title);
+    const docs = (data.docs || []).map(doc => {
+      const candidate = normaliseTitle(doc.title || "");
+      return { doc, score: candidate === wanted ? 2 : (candidate && (candidate.includes(wanted) || wanted.includes(candidate)) ? 1 : 0) };
+    }).filter(item => item.score > 0).sort((a, b) => b.score - a.score);
+    if (!docs.length) return emptyMetadata();
+
+    const doc = docs[0].doc;
+    const result = {
+      author: firstString(doc.author_name),
+      publisher: firstString(doc.publisher),
+      publication_date: doc.first_publish_year ? String(doc.first_publish_year) : "",
+      isbn: preferredIsbn(doc.isbn),
+      cover_url: doc.cover_i ? "https://covers.openlibrary.org/b/id/" + encodeURIComponent(doc.cover_i) + "-L.jpg" : "",
+      description: "",
+      genre: firstString(doc.subject)
+    };
+    if (doc.key && /^\/works\/OL\d+W$/.test(doc.key)) {
+      try {
+        const detailResponse = await fetchWithTimeout("https://openlibrary.org" + doc.key + ".json", { headers: { accept: "application/json" } });
+        if (detailResponse.ok) {
+          const detail = await detailResponse.json();
+          result.description = cleanText(typeof detail.description === "string" ? detail.description : detail.description?.value || "", 6000);
+          result.genre ||= firstString(detail.subjects);
+        }
+      } catch (error) {
+        console.warn("Open Library work details lookup failed:", error?.message || error);
+      }
+    }
+    return result;
+  } catch (error) {
+    console.warn("Open Library lookup failed:", error?.message || error);
+    return emptyMetadata();
+  }
+}
+
+function mergeMetadata(target, source) {
+  for (const key of Object.keys(target)) {
+    if (!target[key] && source[key]) target[key] = source[key];
+  }
+  return target;
+}
+
+async function enrichBook(details) {
+  const metadata = emptyMetadata();
+  const netGalley = await fetchNetGalleyMetadata(details.netgalley_url);
+  mergeMetadata(metadata, netGalley);
+
+  const google = await lookupGoogleBooks(details.title, details.author || metadata.author);
+  mergeMetadata(metadata, google);
+
+  const needsFallback = !metadata.author || !metadata.publisher || !metadata.publication_date ||
+    !metadata.isbn || !metadata.cover_url || !metadata.description || !metadata.genre;
+  if (needsFallback) {
+    const openLibrary = await lookupOpenLibrary(details.title, details.author || metadata.author);
+    mergeMetadata(metadata, openLibrary);
+  }
+
+  details.author ||= metadata.author;
+  details.publisher ||= metadata.publisher;
+  details.publication_date ||= metadata.publication_date;
+  details.isbn = metadata.isbn;
+  details.cover_url = metadata.cover_url;
+  details.description = metadata.description;
+  details.genre = metadata.genre;
+  return details;
 }
 
 async function verifyWebhook(request, rawBody, secret) {
@@ -189,9 +372,8 @@ export default {
       const email = await fetchReceivedEmail(event.data.email_id, env.RESEND_API_KEY);
       const details = parseApproval(email);
       if (!details || !details.title) return json({ received: true, imported: false, reason: "Not a recognised NetGalley approval email" });
-      if (!details.author && details.netgalley_url) {
-        details.author = await fetchNetGalleyAuthor(details.netgalley_url);
-      }
+
+      await enrichBook(details);
 
       const sourceEmail = extractEmail(email.from);
       if (!sourceEmail) return json({ error: "Could not identify the forwarding account email." }, 422);
@@ -203,12 +385,21 @@ export default {
         title: details.title,
         author: details.author || null,
         publisher: details.publisher || null,
-        publication_date: details.publication_date,
-        netgalley_url: details.netgalley_url,
+        publication_date: details.publication_date || null,
+        netgalley_url: details.netgalley_url || null,
+        isbn: details.isbn || null,
+        cover_url: details.cover_url || null,
+        description: details.description || null,
+        genre: details.genre || null,
         received_at: email.created_at || new Date().toISOString(),
         status: "pending"
       });
-      return json({ received: true, imported: true });
+      return json({
+        received: true,
+        imported: true,
+        enriched: Boolean(details.author || details.publisher || details.publication_date ||
+          details.isbn || details.cover_url || details.description || details.genre)
+      });
     } catch (error) {
       console.error("Inbound ARC import failed:", error?.message || error);
       return json({ received: false, error: "Could not process the inbound email." }, 500);
