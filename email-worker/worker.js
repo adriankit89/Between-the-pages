@@ -184,7 +184,9 @@ function netGalleyMeta(html) {
     .replace(/\r/g, "\n");
 
   const visibleAuthor = visibleText.match(/(?:^|\n)\s*by\s+([^\n]{2,100})/im);
-  if (!result.author && visibleAuthor) {
+  // The visible author beside the catalogue title is more reliable than
+  // generic social/meta author tags, which can refer to a different person.
+  if (visibleAuthor) {
     result.author = cleanText(visibleAuthor[1], 120);
   }
 
@@ -372,7 +374,14 @@ async function enrichBook(details) {
   const netGalley = await fetchNetGalleyMetadata(details.netgalley_url);
   mergeMetadata(metadata, netGalley);
 
-  const google = await lookupGoogleBooks(details.title, details.author || metadata.author);
+  // When an approval email contains a misleading or unrelated "by" line,
+  // the author shown on that exact NetGalley catalogue page wins.
+  if (netGalley.author) {
+    details.author = netGalley.author;
+    metadata.author = netGalley.author;
+  }
+
+  const google = await lookupGoogleBooks(details.title, netGalley.author || details.author || metadata.author);
   mergeMetadata(metadata, google);
 
   const needsFallback = !metadata.author || !metadata.publisher || !metadata.publication_date ||
