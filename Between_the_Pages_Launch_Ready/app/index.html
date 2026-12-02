@@ -1706,7 +1706,7 @@ async function arcQuickLookup(){
         const image=v.imageLinks?.thumbnail||v.imageLinks?.smallThumbnail||'';
         const pub=String(v.publishedDate||'');
         return {title:v.title||title,author:(v.authors||[])[0]||'',publisher:v.publisher||'',publicationDate:/^\d{4}-\d{2}-\d{2}$/.test(pub)?pub:'',
-          displayDate:pub,isbn:ids.find(i=>/^97[89]\d{10}$/.test(i))||ids[0]||'',pages:+v.pageCount||0,
+          displayDate:pub,pages:+v.pageCount||0,
           genre:(v.categories||[])[0]||'',cover:image.replace(/^http:/,'https:'),source:'Google Books'};
       });
     };
@@ -1716,12 +1716,11 @@ async function arcQuickLookup(){
     return matches;
   };
   const openLibrary=async()=>{
-    const json=await bookDetailsJSON('https://openlibrary.org/search.json?'+new URLSearchParams({title,limit:'15',fields:'title,author_name,cover_i,isbn,first_publish_year,number_of_pages_median,publisher,subject'}));
+    const json=await bookDetailsJSON('https://openlibrary.org/search.json?'+new URLSearchParams({title,limit:'15',fields:'title,author_name,cover_i,first_publish_year,number_of_pages_median,publisher,subject'}));
     return (json.docs||[]).filter(v=>bookDetailsMatchTitle(v.title,title)).map(v=>{
-      const ids=v.isbn||[];
-      return {title:v.title||title,author:(v.author_name||[])[0]||'',publisher:(v.publisher||[])[0]||'',publicationDate:'',
+            return {title:v.title||title,author:(v.author_name||[])[0]||'',publisher:(v.publisher||[])[0]||'',publicationDate:'',
         displayDate:v.first_publish_year?String(v.first_publish_year)+' (first edition year)':'',
-        isbn:ids.find(i=>/^97[89]\d{10}$/.test(i))||ids[0]||'',pages:+v.number_of_pages_median||0,genre:(v.subject||[])[0]||'',
+        pages:+v.number_of_pages_median||0,genre:(v.subject||[])[0]||'',
         cover:v.cover_i?'https://covers.openlibrary.org/b/id/'+v.cover_i+'-M.jpg':'',source:'Open Library'};
     });
   };
@@ -1730,7 +1729,7 @@ async function arcQuickLookup(){
   let matches=[...verified,...settled.flatMap(x=>x.status==='fulfilled'?x.value:[])];
   const errors=settled.filter(x=>x.status==='rejected').length;
   const unique=new Set();
-  matches=matches.filter(x=>{const k=normaliseBookName(x.title)+'|'+normaliseBookName(x.author)+'|'+(x.isbn||'');if(unique.has(k))return false;unique.add(k);return true});
+  matches=matches.filter(x=>{const k=normaliseBookName(x.title)+'|'+normaliseBookName(x.author);if(unique.has(k))return false;unique.add(k);return true});
   matches.sort((a,b)=>{
     const score=x=>Number(!!x.verifiedOffline)*200+Number(normaliseBookName(x.title)===normaliseBookName(title))*100+Number(x.source==='Google Books')*20+Number(!!x.publicationDate)*10+Number(!!x.cover)*4+Number(!!x.publisher)*2;
     return score(b)-score(a);
@@ -1742,7 +1741,7 @@ function arcPickLookup(index){
   if(!selected||!f)return;
   const put=(field,value)=>{const el=f.elements.namedItem(field);if(el&&value)el.value=value;};
   put('title',selected.title);put('author',selected.author);put('publisher',selected.publisher);
-  put('publicationDate',selected.publicationDate);put('isbn',selected.isbn);put('pages',selected.pages);put('genre',selected.genre);
+  put('publicationDate',selected.publicationDate);put('pages',selected.pages);put('genre',selected.genre);
   put('arcArchiveDate',selected.arcArchiveDate);put('sourceUrl',selected.sourceUrl);
   if(selected.provider&&f.elements.namedItem('provider'))f.elements.namedItem('provider').value=selected.provider;
   arcSelectedCover=/^https:\/\//i.test(selected.cover)?selected.cover:'';
@@ -1759,21 +1758,11 @@ function arcLinkInfo(raw){
   const u=new URL(url),provider=arcProviderForLink(u.hostname.toLowerCase());
   const verified=ARC_VERIFIED_LISTINGS.find(b=>new URL(b.sourceUrl).pathname===u.pathname&&new URL(b.sourceUrl).hostname===u.hostname);
   const rawParts=u.pathname.split('/').filter(Boolean).map(x=>{try{return decodeURIComponent(x)}catch{return x}});
-  const isbn=(url.match(/(?:isbn(?:10|13)?[=\/:_ -]*|\/)(97[89][0-9-]{10,16})(?:\b|\/|$)/i)||[])[1]?.replace(/-/g,'')||'';
+
   let slug=rawParts.slice().reverse().find(x=>/[a-z]/i.test(x)&&x.length>=7&&/[\-_ ]/.test(x)&&!/^catalog$/i.test(x))||'';
   slug=slug.replace(/^\d+[-_]+/,'').replace(/\.(?:html?|php)$/i,'').replace(/[\-_]+/g,' ').replace(/\s+/g,' ').trim();
   if(slug&&(/^(?:book|books|catalog|review|titles)$/i.test(slug)||slug.length>160))slug='';
-  return {url,provider,verified:verified||null,titleHint:slug,isbn};
-}
-async function arcLookupISBN(isbn){
-  const f=document.getElementById('arcEditForm');if(!f)return;
-  const result=document.getElementById('arcLookupResults');if(result)result.textContent='Looking up ISBN '+isbn+'…';
-  try{
-    const json=await arcGoogleQuery('https://www.googleapis.com/books/v1/volumes?'+new URLSearchParams({q:'isbn:'+isbn,maxResults:'5'}));
-    const entries=(json.items||[]).map(x=>x.volumeInfo||{}).filter(x=>x.title).map(v=>({title:v.title,author:(v.authors||[])[0]||'',publisher:v.publisher||'',publicationDate:/^\d{4}-\d{2}-\d{2}$/.test(v.publishedDate||'')?v.publishedDate:'',displayDate:v.publishedDate||'',isbn,pages:+v.pageCount||0,genre:(v.categories||[])[0]||'',cover:(v.imageLinks?.thumbnail||'').replace(/^http:/,'https:'),source:'Google Books (ISBN)'}));
-    if(entries.length){arcPresentMatches(entries);arcPickLookup(0);return}
-  }catch(_){/* Fall back to user-supplied link and editable metadata. */}
-  if(result)result.innerHTML='<div class="arc-notice">No catalogue record found for this ISBN. The original link is saved; enter the title if necessary.</div>';
+  return {url,provider,verified:verified||null,titleHint:slug};
 }
 async function arcImportFromLink(){
   const f=document.getElementById('arcEditForm');if(!f)return;
@@ -1789,8 +1778,7 @@ async function arcImportFromLink(){
   }
   if(info.titleHint&&!f.elements.namedItem('title').value.trim())f.elements.namedItem('title').value=info.titleHint;
   if(msg)msg.textContent=(info.provider?info.provider+' link recognised. ':'Link saved. ')+(info.titleHint?'Check the suggested title and choose the right catalogue result.':'This link does not contain a readable title. Type the title once to retrieve catalogue details.');
-  if(info.isbn&&!f.elements.namedItem('title').value.trim()){await arcLookupISBN(info.isbn);return}
-  if(f.elements.namedItem('title').value.trim())arcQuickLookup();
+    if(f.elements.namedItem('title').value.trim())arcQuickLookup();
 }
 
 function arcOpenBook(id){
