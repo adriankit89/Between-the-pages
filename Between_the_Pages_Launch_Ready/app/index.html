@@ -1250,43 +1250,33 @@ function bookDetailsMatchTitle(a,b){
 function bookDetailsSearchHint(){return `<p class="muted small">Open Library and Google Books sometimes have incomplete records for new or NetGalley titles. You can still edit any details manually.</p>`}
 async function findBookDetails(provider='openlibrary'){
   let form=document.getElementById('bookForm'),target=document.getElementById('bookLookupResults');if(!form||!target)return;
-  const title=booksQueryTitle(form.elements.namedItem('title')?.value),author=String(form.elements.namedItem('author')?.value||'').trim(),isbn=String(form.elements.namedItem('isbn')?.value||'').replace(/[^0-9Xx]/g,'');
-  if(!title&&isbn.length!==10&&isbn.length!==13){target.innerHTML='<div class="book-lookup-error">Enter a book title or a valid 10/13-digit ISBN before searching.</div>';return}
+  const title=booksQueryTitle(form.elements.namedItem('title')?.value),author=String(form.elements.namedItem('author')?.value||'').trim();
+  if(!title){target.innerHTML='<div class="book-lookup-error">Enter a book title before searching.</div>';return}
   const request=++bookLookupRequest;bookLookupChoices=[];
-  target.innerHTML=`<div class="book-lookup-empty" role="status">Searching ${provider==='google'?'Google Books':'Open Library'} for <strong>${esc(title||isbn)}</strong>…</div>`;
+  target.innerHTML=`<div class="book-lookup-empty" role="status">Searching ${provider==='google'?'Google Books':'Open Library'} for <strong>${esc(title)}</strong>…</div>`;
   try{
     let matches=[];
     if(provider==='openlibrary'){
-      const params=new URLSearchParams({limit:'12',fields:'key,title,author_name,cover_i,isbn,subject,number_of_pages_median,first_publish_year'});
-      if(isbn.length===10||isbn.length===13)params.set('isbn',isbn);else params.set('title',title);
+      const params=new URLSearchParams({limit:'12',fields:'key,title,author_name,cover_i,subject,number_of_pages_median,first_publish_year',title});
       const response=await bookDetailsJSON('https://openlibrary.org/search.json?'+params);
-      matches=(response.docs||[]).filter(d=>!title||bookDetailsMatchTitle(d.title,title)||isbn).map(d=>{
-        const authors=Array.isArray(d.author_name)?d.author_name:[];
-        const editions=Array.isArray(d.isbn)?d.isbn:[];
-        let chosen=editions.find(n=>n===isbn)||(editions.find(n=>/^97[89]\d{10}$/.test(n))||editions.find(n=>/^\d{9}[\dXx]$/.test(n))||'');
-        return {title:d.title||title,author:authors[0]||'',isbn:chosen,genre:genresFromTopics(d.subject),pages:+d.number_of_pages_median||0,year:d.first_publish_year||'',cover:d.cover_i?'https://covers.openlibrary.org/b/id/'+d.cover_i+'-M.jpg':'',source:'Open Library',authorRelevant:author&&authors.some(a=>authorNameKey(a)===authorNameKey(author)||authorNameKey(a).includes(authorNameKey(author)))};
-      });
+      matches=(response.docs||[]).filter(d=>bookDetailsMatchTitle(d.title,title)).map(d=>({title:d.title||title,author:(d.author_name||[])[0]||'',genre:genresFromTopics(d.subject),pages:+d.number_of_pages_median||0,year:d.first_publish_year||'',cover:d.cover_i?'https://covers.openlibrary.org/b/id/'+d.cover_i+'-M.jpg':'',source:'Open Library',authorRelevant:author&&(d.author_name||[]).some(a=>authorNameKey(a)===authorNameKey(author)||authorNameKey(a).includes(authorNameKey(author)))}));
     }else{
-      let query=(isbn.length===10||isbn.length===13)?'isbn:'+isbn:'intitle:"'+title+'"'+(author?' inauthor:"'+author+'"':'');
+      const query='intitle:"'+title+'"'+(author?' inauthor:"'+author+'"':'');
       const response=await bookDetailsJSON('https://www.googleapis.com/books/v1/volumes?'+new URLSearchParams({q:query,maxResults:'12',printType:'books'}));
-      matches=(response.items||[]).map(x=>x.volumeInfo||{}).filter(v=>!title||bookDetailsMatchTitle(v.title,title)||isbn).map(v=>{
-        const codes=(v.industryIdentifiers||[]).map(x=>x.identifier).filter(Boolean);
-        return {title:v.title||title,author:(v.authors||[])[0]||'',isbn:codes.find(x=>x===isbn)||codes.find(x=>/^97[89]\d{10}$/.test(x))||codes[0]||'',genre:genresFromTopics(v.categories),pages:v.pageCount||0,year:String(v.publishedDate||'').slice(0,4),cover:String(v.imageLinks?.thumbnail||v.imageLinks?.smallThumbnail||'').replace(/^http:/,'https:'),source:'Google Books',authorRelevant:author&&(v.authors||[]).some(a=>authorNameKey(a)===authorNameKey(author))};
-      });
+      matches=(response.items||[]).map(x=>x.volumeInfo||{}).filter(v=>bookDetailsMatchTitle(v.title,title)).map(v=>({title:v.title||title,author:(v.authors||[])[0]||'',genre:genresFromTopics(v.categories),pages:v.pageCount||0,year:String(v.publishedDate||'').slice(0,4),cover:String(v.imageLinks?.thumbnail||v.imageLinks?.smallThumbnail||'').replace(/^http:/,'https:'),source:'Google Books',authorRelevant:author&&(v.authors||[]).some(a=>authorNameKey(a)===authorNameKey(author))}));
     }
     if(request!==bookLookupRequest||!document.getElementById('bookForm'))return;
-    // Put exact-author results first, but allow corrections when the existing author is missing or wrong.
-    matches=matches.sort((a,b)=>(Number(!!b.authorRelevant)-Number(!!a.authorRelevant))+(Number(!!b.cover)-Number(!!a.cover))*.1);
-    const unique=new Set();bookLookupChoices=matches.filter(m=>{let key=[normaliseBookName(m.title),authorNameKey(m.author),m.isbn||''].join('|');if(unique.has(key))return false;unique.add(key);return true}).slice(0,8);
+    matches.sort((a,b)=>(Number(!!b.authorRelevant)-Number(!!a.authorRelevant))+(Number(!!b.cover)-Number(!!a.cover))*.1);
+    const unique=new Set();bookLookupChoices=matches.filter(m=>{let key=[normaliseBookName(m.title),authorNameKey(m.author)].join('|');if(unique.has(key))return false;unique.add(key);return true}).slice(0,8);
     if(!bookLookupChoices.length){target.innerHTML=`<div class="book-lookup-error">No reliable matches found in ${provider==='google'?'Google Books':'Open Library'} for this title. No details were changed.</div>${provider==='openlibrary'?'<button class="secondary" type="button" onclick="findBookDetails(\'google\')">Try Google Books instead</button>':''}${bookDetailsSearchHint()}`;return}
-    target.innerHTML=`<div class="book-lookup-result-header">${bookLookupChoices.length} matching result${bookLookupChoices.length===1?'':'s'} — choose your edition</div>`+bookLookupChoices.map((m,i)=>`<div class="book-lookup-item">${m.cover?`<img src="${esc(m.cover)}" alt="Cover for ${esc(m.title)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.outerHTML='<div class=&quot;book-lookup-placeholder&quot;>✦</div>'">`:'<div class="book-lookup-placeholder">✦</div>'}<div class="book-lookup-detail"><strong>${esc(m.title)}</strong><p>${esc(m.author||'Author not listed')}${m.year?' · '+esc(m.year):''} · ${esc(m.source)}</p><p><strong>Genre:</strong> ${esc(m.genre||'Not provided')} · <strong>ISBN:</strong> ${esc(m.isbn||'Not provided')}${m.pages?' · '+m.pages+' pages':''}</p><button type="button" onclick="useBookDetails(${i})">Use these details</button></div></div>`).join('')+(provider==='openlibrary'?'<button class="secondary" type="button" onclick="findBookDetails(\'google\')">Not the right book? Try Google Books</button>':'')+bookDetailsSearchHint();
+    target.innerHTML=`<div class="book-lookup-result-header">${bookLookupChoices.length} matching result${bookLookupChoices.length===1?'':'s'} — choose your edition</div>`+bookLookupChoices.map((m,i)=>`<div class="book-lookup-item">${m.cover?`<img src="${esc(m.cover)}" alt="Cover for ${esc(m.title)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.outerHTML='<div class=&quot;book-lookup-placeholder&quot;>✦</div>'">`:'<div class="book-lookup-placeholder">✦</div>'}<div class="book-lookup-detail"><strong>${esc(m.title)}</strong><p>${esc(m.author||'Author not listed')}${m.year?' · '+esc(m.year):''} · ${esc(m.source)}</p><p><strong>Genre:</strong> ${esc(m.genre||'Not provided')}${m.pages?' · '+m.pages+' pages':''}</p><button type="button" onclick="useBookDetails(${i})">Use these details</button></div></div>`).join('')+(provider==='openlibrary'?'<button class="secondary" type="button" onclick="findBookDetails(\'google\')">Not the right book? Try Google Books</button>':'')+bookDetailsSearchHint();
   }catch(error){if(request!==bookLookupRequest||!document.getElementById('bookForm'))return;target.innerHTML=`<div class="book-lookup-error" role="alert">${esc(bookDetailsError(error,provider))}</div>${provider==='openlibrary'?'<button class="secondary" type="button" onclick="findBookDetails(\'google\')">Try Google Books instead</button>':''}`}
 }
 function useBookDetails(index){
   const item=bookLookupChoices[index],form=document.getElementById('bookForm'),target=document.getElementById('bookLookupResults');if(!item||!form||!target)return;
   const set=(key,value)=>{if(value){const input=form.elements.namedItem(key);if(input)input.value=value}};
   // These are proposed catalogue fields. Reading sessions, ratings, status, shelves and reviews are untouched.
-  set('title',item.title);set('author',item.author);set('isbn',item.isbn);if(item.pages&&!+form.elements.namedItem('pages')?.value)set('pages',item.pages);
+  set('title',item.title);set('author',item.author);if(item.pages&&!+form.elements.namedItem('pages')?.value)set('pages',item.pages);
   const oldGenre=form.elements.namedItem('genre')?.value||'';
   if(item.genre&&!usefulGenre(oldGenre))set('genre',item.genre);
   pendingBookMetaCover=item.cover&&item.cover.startsWith('https://')?item.cover:null;
