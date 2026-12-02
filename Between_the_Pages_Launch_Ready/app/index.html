@@ -1032,8 +1032,6 @@ function ngExtractText(raw){
   let meta=(/(?:^|\n)([^\n|]{5,140})\s*\|\s*[^\n|]{3,90}\s*\|\s*\d{10,13}\s*\|\s*NetGalley/im.exec(t)||[])[1];
   if(meta)title=meta.trim();
   if(!title){const line=lines.find(x=>/^Title\s*:/i.test(x));if(line)title=line.replace(/^Title\s*:\s*/i,'').trim().slice(0,160)}
-  let isbn=((/\bISBN(?:-13)?\b\s*[:|#-]?\s*([0-9Xx][0-9Xx\s-]{8,22})/i.exec(t)||[])[1]||'').replace(/[^0-9Xx]/g,'');
-  if(isbn.length!==10&&isbn.length!==13)isbn='';
   const date=ngExtractDate(t);
   let publisher='';
   const directPub=/(?:^|\n)\s*(?:Publisher|Published by)\s*[:|]\s*([^\n|]{2,100})/im.exec(t);
@@ -1056,7 +1054,7 @@ function ngExtractText(raw){
   const useful=categories.filter(x=>x!=='General Fiction (Adult)');
   if(useful.length)categories=useful;
   if(!categories.length){const rawGenre=(/(?:^|\n)Genres?\s*:\s*([^\n]{3,90})/im.exec(t)||[])[1]||'';categories=categoryNames.filter(cat=>rawGenre.toLowerCase().includes(cat.toLowerCase()))}
-  return {title,author,isbn,genre:categories.join(', '),publicationDate:date,publisher};
+  return {title,author,genre:categories.join(', '),publicationDate:date,publisher};
 }
 function parseNetgalleyText(){
   const output=document.getElementById('netgalleyExtractResults'),form=document.getElementById('bookForm'),field=document.getElementById('netgalleyCopyText');if(!output||!form||!field)return;
@@ -1065,12 +1063,12 @@ function parseNetgalleyText(){
   const details=ngExtractText(text);const present=Object.entries(details).filter(([key,val])=>val);
   if(!present.length){output.innerHTML='<div class="book-lookup-error" role="alert">No recognisable book details found. Copy the title, author, publication date and genre section from the listing, then try again.</div>';return}
   netgalleyParsedDetails=details;
-  const labels={title:'Title',author:'Author',isbn:'ISBN',genre:'Genre',publicationDate:'Publication date',publisher:'Publisher'};
+  const labels={title:'Title',author:'Author',genre:'Genre',publicationDate:'Publication date',publisher:'Publisher'};
   output.innerHTML=`<div class="ng-preview"><strong>Details found — review before applying</strong>${present.map(([key,val])=>`<div class="ng-preview-row"><span>${labels[key]}</span><b>${esc(val)}</b></div>`).join('')}<p class="muted small">${present.length} fields found. The app will fill book metadata only. Your rating, notes, reading progress, status and shelves stay untouched. No cover is downloaded from NetGalley or Goodreads.</p><button type="button" onclick="applyNetgalleyDetails()">Use these details</button></div>`;
 }
 function applyNetgalleyDetails(){
   const details=netgalleyParsedDetails,form=document.getElementById('bookForm'),output=document.getElementById('netgalleyExtractResults');if(!details||!form||!output)return;
-  for(const key of ['title','author','isbn','publisher','publicationDate']){
+  for(const key of ['title','author','publisher','publicationDate']){
     if(details[key]&&form.elements.namedItem(key))form.elements.namedItem(key).value=details[key];
   }
   if(details.genre&&form.elements.namedItem('genre')&&!usefulGenre(form.elements.namedItem('genre').value))form.elements.namedItem('genre').value=details.genre;
