@@ -1832,9 +1832,15 @@ function arcOpenBook(id){
     <div class="field"><label>Reading status</label><select name="status" onchange="arcToggleReadingYear()"><option value="to-read" ${(!b||b.status==='to-read')?'selected':''}>To read</option><option value="reading" ${b?.status==='reading'?'selected':''}>Reading</option><option value="read" ${b?.status==='read'?'selected':''}>Finished</option></select></div><div class="field" id="arcReadingYearField" ${b?.status==='read'?'':'hidden'}><label>Reading year</label><input name="readYear" type="number" min="1900" max="2100" inputmode="numeric" value="${esc(b?.readYear||((b?.dateRead||'').slice(0,4))||(b?.status==='read'?new Date().getFullYear():''))}" placeholder="e.g. 2026"><small class="muted">Set automatically when finished. You can change it at any time.</small></div></div>
     <div class="field"><label>Provider book link</label><input name="sourceUrl" type="url" placeholder="https://…" value="${esc(b?.arcSourceUrl||b?.netgalleyUrl||'')}"></div>
     <div class="field"><label>Review requirements or notes</label><textarea name="notes" rows="2" maxlength="5000">${esc(b?.arcNotes||'')}</textarea></div></details>
-    <div class="arc-actions"><button type="button" onclick="arcSaveBook(event,'${b?arcKey(b):''}')">✓ Save ARC</button>${b?`<button type="button" class="secondary" onclick="closeModal();arcOpenReview(decodeURIComponent('${arcKey(b)}'))">Review Desk</button>`:''}<button class="secondary" type="button" onclick="closeModal()">Cancel</button></div>
+    <div class="arc-actions"><button type="button" id="arcSaveButton">✓ Save ARC</button>${b?`<button type="button" class="secondary" onclick="closeModal();arcOpenReview(decodeURIComponent('${arcKey(b)}'))">Review Desk</button>`:''}<button class="secondary" type="button" onclick="closeModal()">Cancel</button></div>
     <p class="arc-help">Public book catalogues can supply metadata, but ARC sites may block browser access. You may need to confirm the title and dates. No account connection or hidden page scraping is performed.</p>
   </form>`);
+  const saveButton=document.getElementById('arcSaveButton');
+  if(saveButton)saveButton.addEventListener('click',function(event){
+    const errorBox=document.getElementById('arcSaveError');
+    if(errorBox){errorBox.textContent='Save button clicked — checking the form…';errorBox.hidden=false;}
+    arcSaveBook(event,b?arcKey(b):'');
+  });
 }
 function arcToggleReadingYear(){const form=document.getElementById('arcEditForm'),field=document.getElementById('arcReadingYearField');if(!field||!form)return;const finished=form.elements.namedItem('status').value==='read';field.hidden=!finished;const year=form.elements.namedItem('readYear');if(finished&&year&&!year.value)year.value=String(new Date().getFullYear())}
 function arcShowSaveError(message,fieldName){
