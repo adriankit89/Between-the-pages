@@ -291,7 +291,7 @@
   async function listPendingArcImports() {
     if (!authUser || !client) throw new Error('Sign in to view your pending ARC imports.');
     const { data, error } = await client.from('pending_arc_imports')
-      .select('id,title,author,publisher,publication_date,isbn,cover_url,description,genre,netgalley_url,subject,received_at,status')
+      .select('id,title,author,publisher,publication_date,cover_url,description,genre,netgalley_url,subject,received_at,status')
       .eq('status', 'pending').order('received_at', { ascending: false });
     if (error) throw error;
     return data || [];
