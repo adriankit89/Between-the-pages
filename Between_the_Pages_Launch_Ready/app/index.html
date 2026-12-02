@@ -1626,26 +1626,20 @@ async function loadPendingArcImports(){
 }
 function addPendingArcImport(id){
   const item=pendingArcImportCache.find(x=>x.id===id);if(!item)return;
-  addBook();pendingArcImportId=id;
-  const form=document.getElementById('bookForm');if(!form)return;
-  form.elements.title.value=item.title||'';
-  form.elements.author.value=item.author||'';
-  form.elements.publisher.value=item.publisher||'';
-  
-  form.elements.genre.value=item.genre||'';
-  form.elements.isPreRelease.checked=true;
-  if(item.netgalley_url)form.elements.netgalleyUrl.value=item.netgalley_url;
-  const date=String(item.publication_date||'');
-  if(/^\d{4}-\d{2}-\d{2}$/.test(date))form.elements.publicationDate.value=date;
-  else if(date){
-    const parsed=new Date(date);
-    if(!Number.isNaN(parsed.getTime())){
-      const y=parsed.getFullYear(),m=String(parsed.getMonth()+1).padStart(2,'0'),d=String(parsed.getDate()).padStart(2,'0');
-      form.elements.publicationDate.value=y+'-'+m+'-'+d;
-    }
-  }
-  if(item.cover_url&&/^https:\/\//i.test(item.cover_url))pendingBookMetaCover=item.cover_url;
-  const note=document.createElement('p');note.className='arc-help';note.textContent='Imported from a NetGalley approval email. Check every detail and the exact edition before saving.';form.prepend(note);
+  pendingArcImportId=id;
+  arcOpenBook();
+  const form=document.getElementById('arcEditForm');if(!form)return;
+  const set=(name,value)=>{const field=form.elements.namedItem(name);if(field&&value!==undefined&&value!==null)field.value=String(value)};
+  set('title',item.title||'');set('author',item.author||'');set('publisher',item.publisher||'');
+  set('genre',item.genre||'');set('provider','NetGalley');
+  set('arcImportLink',item.netgalley_url||'');set('sourceUrl',item.netgalley_url||'');
+  const publication=String(item.publication_date||'');
+  if(/^\\d{4}-\\d{2}-\\d{2}$/.test(publication))set('publicationDate',publication);
+  else if(publication){const parsed=new Date(publication);if(!Number.isNaN(parsed.getTime()))set('publicationDate',[parsed.getFullYear(),String(parsed.getMonth()+1).padStart(2,'0'),String(parsed.getDate()).padStart(2,'0')].join('-'))}
+  const received=new Date(item.received_at||Date.now());
+  if(!Number.isNaN(received.getTime()))set('arcApprovalReceivedDate',[received.getFullYear(),String(received.getMonth()+1).padStart(2,'0'),String(received.getDate()).padStart(2,'0')].join('-'));
+  if(item.cover_url&&/^https:\/\//i.test(item.cover_url))arcSelectedCover=item.cover_url;
+  const note=document.createElement('p');note.className='arc-help';note.textContent='Imported from your NetGalley approval email. The received date is filled in automatically; check the book details before saving.';form.prepend(note);
 }
 async function dismissPendingArcImport(id){
   try{await window.BTPAccount.updatePendingArcImport(id,'dismissed');await loadPendingArcImports();toast('Approval dismissed')}
@@ -1877,6 +1871,7 @@ function arcSaveBook(event,key){
   try{localStorage.setItem('btp_last_arc_provider',String(provider))}catch(_){}
   if(!save())return;
   closeModal();render();toast(original?'ARC saved':'ARC added — review reminders ready');
+  if(pendingArcImportId){const importedId=pendingArcImportId;pendingArcImportId=null;window.BTPAccount?.updatePendingArcImport(importedId,'imported').then(()=>loadPendingArcImports()).catch(error=>console.warn('ARC import status update failed:',error));}
 }
 
 function arcPromote(id){const b=arcGet(id);if(!b)return;if(!confirm(`Move “${b.title}” into My ARCs? Its existing review and reading history will stay.`))return;b.isPreRelease=true;b.arcEntry=true;b.arcProvider=b.netgalleyUrl?'NetGalley':b.arcProvider||'Publisher / author';b.arcTargets=arcTargets(b).length?arcTargets(b):['Goodreads'];b.arcPosted=b.arcPosted||{};save();render();toast('Book added to your ARC shelf')}
