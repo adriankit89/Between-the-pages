@@ -1880,7 +1880,7 @@ function arcSaveBook(event,key){
       author:String(fd.get('author')||'').trim(),publisher:String(fd.get('publisher')||'').trim(),
       genre:String(fd.get('genre')||'').trim(),
       isPreRelease:true,arcEntry:true,arcProvider:provider,arcSourceUrl:source,
-      publicationDate:fd.get('publicationDate')||'',arcApprovalReceivedDate,arcReviewPeriodDays:dueInDays||original?.arcReviewPeriodDays||null,arcDueDate:calculatedDueDate,arcArchiveDate:fd.get('arcArchiveDate')||'',arcReviewOpenDate:fd.get('arcReviewOpenDate')||'',arcDownloadedAt:fd.has('arcDownloaded')?(original?.arcDownloadedAt||arcToday()):'',
+      publicationDate:fd.get('publicationDate')||'',arcApprovalReceivedDate:approvalReceivedDate,arcReviewPeriodDays:dueInDays||original?.arcReviewPeriodDays||null,arcDueDate:calculatedDueDate,arcArchiveDate:fd.get('arcArchiveDate')||'',arcReviewOpenDate:fd.get('arcReviewOpenDate')||'',arcDownloadedAt:fd.has('arcDownloaded')?(original?.arcDownloadedAt||arcToday()):'',
       status,readYear:status==='read'?String(fd.get('readYear')||original?.readYear||new Date().getFullYear()):String(original?.readYear||''),
       arcNotes:String(fd.get('notes')||''),
       arcTargets:original?.arcTargets||[provider==='Publisher / author'||provider==='Other'?'Goodreads':provider].filter(p=>ARC_DESTINATIONS.includes(p)),
