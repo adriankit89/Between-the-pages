@@ -1811,7 +1811,7 @@ function arcOpenBook(id){
   const b=id?arcGet(id):null;if(id&&!b)return toast('Book not found');
   clearTimeout(arcLookupTimer);arcLookupSeq++;arcLookupMatches=[];arcSelectedCover='';
   const source=b?.arcProvider||localStorage.getItem('btp_last_arc_provider')||'NetGalley';
-  modal(b?'Edit ARC':'Quick Add ARC','Start with just a title. Let book catalogues do the typing.',`<form id="arcEditForm" novalidate onsubmit="arcSaveBook(event,'${b?arcKey(b):''}')">
+  modal(b?'Edit ARC':'Quick Add ARC','Start with just a title. Let book catalogues do the typing.',`<form id="arcEditForm" novalidate onsubmit="event.preventDefault();return false;">
     <div class="v24-link-box"><label for="arcImportLink">Have a book link? Paste it here</label><div class="arc-quick-title"><input id="arcImportLink" name="arcImportLink" type="url" inputmode="url" placeholder="https://www.netgalley.co.uk/catalog/book/…" value="${esc(b?.arcSourceUrl||'')}"><button class="secondary" type="button" onclick="arcImportFromLink()">Use link</button></div><p id="arcLinkStatus" class="arc-help" role="status">Recognises the provider and attempts public catalogue lookup; private book pages may still require a title.</p></div>
     <div class="field"><label>Book title *</label><div class="arc-quick-title"><input name="title" required maxlength="300" value="${esc(b?.title||'')}" placeholder="e.g. The Truth About Rookery Farm" oninput="arcAutoLookupLater(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();arcQuickLookup()}"><button class="secondary" type="button" onclick="arcQuickLookup()">Find details</button></div><p class="arc-help">Type the title to search automatically. Choose the correct result to fill in the details.</p></div>
     <div id="arcLookupResults" aria-live="polite"></div>
@@ -1831,14 +1831,14 @@ function arcOpenBook(id){
     <div class="field"><label>Reading status</label><select name="status" onchange="arcToggleReadingYear()"><option value="to-read" ${(!b||b.status==='to-read')?'selected':''}>To read</option><option value="reading" ${b?.status==='reading'?'selected':''}>Reading</option><option value="read" ${b?.status==='read'?'selected':''}>Finished</option></select></div><div class="field" id="arcReadingYearField" ${b?.status==='read'?'':'hidden'}><label>Reading year</label><input name="readYear" type="number" min="1900" max="2100" inputmode="numeric" value="${esc(b?.readYear||((b?.dateRead||'').slice(0,4))||(b?.status==='read'?new Date().getFullYear():''))}" placeholder="e.g. 2026"><small class="muted">Set automatically when finished. You can change it at any time.</small></div></div>
     <div class="field"><label>Provider book link</label><input name="sourceUrl" type="url" placeholder="https://…" value="${esc(b?.arcSourceUrl||b?.netgalleyUrl||'')}"></div>
     <div class="field"><label>Review requirements or notes</label><textarea name="notes" rows="2" maxlength="5000">${esc(b?.arcNotes||'')}</textarea></div></details>
-    <div class="arc-actions"><button type="submit">✓ Save ARC</button>${b?`<button type="button" class="secondary" onclick="closeModal();arcOpenReview(decodeURIComponent('${arcKey(b)}'))">Review Desk</button>`:''}<button class="secondary" type="button" onclick="closeModal()">Cancel</button></div>
+    <div class="arc-actions"><button type="button" onclick="arcSaveBook(event,'${b?arcKey(b):''}')">✓ Save ARC</button>${b?`<button type="button" class="secondary" onclick="closeModal();arcOpenReview(decodeURIComponent('${arcKey(b)}'))">Review Desk</button>`:''}<button class="secondary" type="button" onclick="closeModal()">Cancel</button></div>
     <p class="arc-help">Public book catalogues can supply metadata, but ARC sites may block browser access. You may need to confirm the title and dates. No account connection or hidden page scraping is performed.</p>
   </form>`);
 }
 function arcToggleReadingYear(){const form=document.getElementById('arcEditForm'),field=document.getElementById('arcReadingYearField');if(!field||!form)return;const finished=form.elements.namedItem('status').value==='read';field.hidden=!finished;const year=form.elements.namedItem('readYear');if(finished&&year&&!year.value)year.value=String(new Date().getFullYear())}
 function arcSaveBook(event,key){
   event.preventDefault();
-  const f=event.target,fd=new FormData(f),original=key?arcGet(decodeURIComponent(key)):null;
+  const f=event.currentTarget?.form||event.target?.closest?.('form')||document.getElementById('arcEditForm');if(!f){toast('Could not read the ARC form. Please close it and try again.');return false;}const fd=new FormData(f),original=key?arcGet(decodeURIComponent(key)):null;
   const title=String(fd.get('title')||'').trim();if(!title)return alert('Please enter a book title');
   const source=String(fd.get('sourceUrl')||fd.get('arcImportLink')||'').trim();if(source&&!arcUrl(source))return alert('Provider links must begin with https://');
   const provider=fd.get('provider'),status=fd.get('status')||original?.status||'to-read';
