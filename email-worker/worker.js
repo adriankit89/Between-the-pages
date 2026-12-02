@@ -162,18 +162,18 @@ function netGalleyMeta(html) {
   // NetGalley book covers are sometimes rendered as ordinary catalogue
   // images rather than exposed through Open Graph or JSON-LD metadata.
   if (!result.cover_url) {
-    const imageTags = html.match(/<img\\b[^>]*>/gi) || [];
+    const imageTags = html.match(/<img\b[^>]*>/gi) || [];
     for (const tag of imageTags) {
       const attrs = {};
-      for (const match of tag.matchAll(/([\\w:-]+)\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))/g)) {
+      for (const match of tag.matchAll(/([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g)) {
         attrs[match[1].toLowerCase()] = decodeHtml(match[2] ?? match[3] ?? match[4] ?? "");
       }
       const candidates = [attrs.src, attrs["data-src"], attrs["data-original"], attrs["data-lazy-src"],
-        ...(attrs.srcset || "").split(",").map(part => part.trim().split(/\\s+/)[0])];
+        ...(attrs.srcset || "").split(",").map(part => part.trim().split(/\s+/)[0])];
       const cover = candidates.find(value => {
         const url = validHttpUrl(value);
-        return url && /(?:^|\\.)covers\\.bksh\\.co$/i.test(new URL(url).hostname) &&
-          /cover[^/]*\\.(?:png|jpe?g|webp)(?:$|[?#])/i.test(new URL(url).pathname);
+        return url && /(?:^|\.)covers\.bksh\.co$/i.test(new URL(url).hostname) &&
+          /cover[^/]*\.(?:png|jpe?g|webp)(?:$|[?#])/i.test(new URL(url).pathname);
       });
       if (cover) { result.cover_url = validHttpUrl(cover); break; }
     }
