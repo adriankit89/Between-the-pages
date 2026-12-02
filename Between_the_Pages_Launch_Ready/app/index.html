@@ -687,16 +687,15 @@ function coverEligibleOnOpen(b){
   const days=state==='released'?7:1;
   return Date.now()-(data.coverCheckedAt?.[b.id]||0)>days*86400000;
 }
-const HEALTH_FIELD_NAMES={cover:'Cover',author:'Author',isbn:'ISBN',genre:'Genre'};
+const HEALTH_FIELD_NAMES={cover:'Cover',author:'Author',genre:'Genre'};
 function healthKnownAuthor(value){return !!String(value||'').trim()&&!/^(unknown|unknown author|author unknown|n\/a|not known|none)$/i.test(String(value).trim())}
-function healthKnownISBN(value){return /^(?:\d{13}|\d{9}[\dX])$/i.test(String(value||'').replace(/[^\dXx]/g,''))}
 function healthKnownCover(b){return /^https:\/\//i.test(String(data.coverCache?.[b.id]||''))&&!healthFailedCovers.has(String(b.id))}
-function healthFlags(b){return {cover:!healthKnownCover(b),author:!healthKnownAuthor(b.author),isbn:!healthKnownISBN(b.isbn),genre:!usefulGenre(b.genre)}}
-function healthCount(){let counts={cover:0,author:0,isbn:0,genre:0,books:0};for(const b of data.books){const flags=healthFlags(b);let has=false;for(const key of Object.keys(HEALTH_FIELD_NAMES)){if(flags[key]){counts[key]++;has=true}}if(has)counts.books++}return counts}
+function healthFlags(b){return {cover:!healthKnownCover(b),author:!healthKnownAuthor(b.author),genre:!usefulGenre(b.genre)}}
+function healthCount(){let counts={cover:0,author:0,genre:0,books:0};for(const b of data.books){const flags=healthFlags(b);let has=false;for(const key of Object.keys(HEALTH_FIELD_NAMES)){if(flags[key]){counts[key]++;has=true}}if(has)counts.books++}return counts}
 function healthBookPills(b){const missing=Object.keys(HEALTH_FIELD_NAMES).filter(k=>healthFlags(b)[k]).map(k=>`<span class="health-pill">${esc(HEALTH_FIELD_NAMES[k])}</span>`).join('');return (isAdvanceReader(b)?'<span class="health-pill arc">ARC / prerelease</span>':'')+missing+(data.coverSuggestions?.[b.id]&&!healthKnownCover(b)?'<span class="health-pill">Cover to review</span>':'')}
 function healthPage(){
   const counts=healthCount(),active=window.healthSelectedFilter||'all',items=data.books.filter(b=>{const f=healthFlags(b);return active==='all'?Object.values(f).some(Boolean):active==='arc'?isAdvanceReader(b)&&Object.values(f).some(Boolean):!!f[active]});
-  const countCards=[['cover','Missing covers','book-image'],['author','Missing authors','user-round'],['isbn','Missing ISBNs','hash'],['genre','Missing genres','tags']];
+  const countCards=[['cover','Missing covers','book-image'],['author','Missing authors','user-round'],['genre','Missing genres','tags']];
   return `<div class="hero health-hero"><div><div class="eyebrow">My library · quality check</div><h2>Library Health Check</h2><p>Find gaps in your book details and fix them without touching your reading history.</p></div><button type="button" class="secondary" onclick="go('books')">← Back to library</button></div>
     <div class="health-intro"><strong>${data.books.length===0?'No books loaded in this copy':counts.books===0?'Your library is looking good':counts.books+' book'+(counts.books===1?' needs':'s need')+' attention'}</strong><span>${data.books.length} saved books scanned for missing fields (on this device). This did not search any online catalogue.</span></div>
     ${healthLookupSummary()}
@@ -707,12 +706,12 @@ function healthPage(){
     ${data.books.length===0?'<div class="health-no-library"><strong>Where are my books?</strong><p>Your library is stored separately for each website or local file. A new HTML reader or Netlify address can appear empty until a JSON backup is restored.</p><button type="button" onclick="go(&quot;backup&quot;)">Open backup & restore</button></div>':''}
     <p class="health-footnote">Catalogue records may be incomplete, especially for advance reader copies. Nothing is applied until you confirm. Covers you already saved are never replaced by this check.</p></div>`;
 }
-function healthFilter(key){window.healthSelectedFilter=['all','arc','cover','author','isbn','genre'].includes(key)?key:'all';render()}
+function healthFilter(key){window.healthSelectedFilter=['all','arc','cover','author','genre'].includes(key)?key:'all';render()}
 function healthOpenBook(id){
   const b=book(id);if(!b)return;
   healthBookId=id;healthRequest++;healthMatches=[];healthChosen=null;healthProvider='openlibrary';healthSearchNote='';
   const cleanTitle=String(b.title||'').replace(/\s+/g,' ').trim();
-  modal('Review missing details',b.title,`<div class="health-modal-intro"><strong>${esc(b.title)}</strong><p>${esc(healthKnownAuthor(b.author)?b.author:'Author not recorded')}</p><div class="health-pills">${healthBookPills(b)}</div>${sourceLinks(b)}${isAdvanceReader(b)?`<div class="prerelease-note"><strong>${esc(prereleaseDescription(b))}</strong>Public catalogues may not carry the exact ARC edition. A missing result isn't a fault with your book. Use the source listing and paste its visible details in Edit book; the app won't scrape Goodreads or NetGalley.</div>`:''}</div><p class="muted small">Try a title or ISBN lookup. If the exact edition is absent, edit the search title (for instance, remove a subtitle) and try again. This never edits your saved book.</p><div class="health-search-controls"><label for="healthSearchTitle">Search title</label><input id="healthSearchTitle" value="${esc(cleanTitle)}" autocomplete="off" spellcheck="false"><p class="muted small">${healthKnownISBN(b.isbn)?'ISBN will be tried first, then title if it is missing from the catalogue.':'No saved ISBN. We will search by title.'}</p><div class="actions"><button type="button" class="secondary" onclick="healthSearch('openlibrary')">Search Open Library</button><button type="button" class="secondary" onclick="healthSearch('google')">Try Google Books</button></div></div><div id="healthResults" aria-live="polite"></div><div class="actions"><button type="button" class="secondary" onclick="editBook(decodeURIComponent('${encodeURIComponent(String(id))}'))">Use NetGalley details / edit manually</button><button type="button" class="secondary" onclick="closeModal()">Close</button></div>`);
+  modal('Review missing details',b.title,`<div class="health-modal-intro"><strong>${esc(b.title)}</strong><p>${esc(healthKnownAuthor(b.author)?b.author:'Author not recorded')}</p><div class="health-pills">${healthBookPills(b)}</div>${sourceLinks(b)}${isAdvanceReader(b)?`<div class="prerelease-note"><strong>${esc(prereleaseDescription(b))}</strong>Public catalogues may not carry the exact ARC edition. A missing result isn't a fault with your book. Use the source listing and paste its visible details in Edit book; the app won't scrape Goodreads or NetGalley.</div>`:''}</div><p class="muted small">Search by title. If the exact edition is absent, edit the search title (for instance, remove a subtitle) and try again. This never edits your saved book.</p><div class="health-search-controls"><label for="healthSearchTitle">Search title</label><input id="healthSearchTitle" value="${esc(cleanTitle)}" autocomplete="off" spellcheck="false"><p class="muted small">Search by title only.</p><div class="actions"><button type="button" class="secondary" onclick="healthSearch('openlibrary')">Search Open Library</button><button type="button" class="secondary" onclick="healthSearch('google')">Try Google Books</button></div></div><div id="healthResults" aria-live="polite"></div><div class="actions"><button type="button" class="secondary" onclick="editBook(decodeURIComponent('${encodeURIComponent(String(id))}'))">Use NetGalley details / edit manually</button><button type="button" class="secondary" onclick="closeModal()">Close</button></div>`);
   if(!isAdvanceReader(b))healthSearch('openlibrary');else document.getElementById('healthResults').innerHTML='<div class="health-result-note">No automatic search was run for this advance copy. Search a catalogue manually above, or open Edit book to paste source details.</div>';
 }
 let healthSearchNote='';
@@ -727,38 +726,30 @@ function healthTitleClose(a,b){
   const shared=left.filter(x=>right.includes(x)).length;
   return shared>=2&&shared/Math.max(left.length,right.length)>=0.65;
 }
-function healthCatalogueItems(raw,provider,requestedIsbn){
+function healthCatalogueItems(raw,provider){
   if(provider==='openlibrary')return (raw.docs||[]).map(d=>{
-    const codes=Array.isArray(d.isbn)?d.isbn:[];
-    return {title:String(d.title||''),author:String((d.author_name||[])[0]||''),isbn:codes.find(s=>s===requestedIsbn)||codes.find(s=>/^97[89]\d{10}$/.test(s))||codes.find(s=>/^\d{9}[\dXx]$/.test(s))||'',genre:genresFromTopics(d.subject),cover:d.cover_i?'https://covers.openlibrary.org/b/id/'+d.cover_i+'-M.jpg':'',year:d.first_publish_year||'',source:'Open Library'};
+    return {title:String(d.title||''),author:String((d.author_name||[])[0]||''),genre:genresFromTopics(d.subject),cover:d.cover_i?'https://covers.openlibrary.org/b/id/'+d.cover_i+'-M.jpg':'',year:d.first_publish_year||'',source:'Open Library'};
   });
   return (raw.items||[]).map(item=>item.volumeInfo||{}).map(v=>{
-    const codes=(v.industryIdentifiers||[]).map(x=>x.identifier).filter(Boolean);
-    return {title:String(v.title||''),author:String((v.authors||[])[0]||''),isbn:codes.find(s=>s===requestedIsbn)||codes.find(s=>/^97[89]\d{10}$/.test(s))||codes[0]||'',genre:genresFromTopics(v.categories),cover:String(v.imageLinks?.thumbnail||v.imageLinks?.smallThumbnail||'').replace(/^http:/,'https:'),year:String(v.publishedDate||'').slice(0,4),source:'Google Books'};
+    return {title:String(v.title||''),author:String((v.authors||[])[0]||''),genre:genresFromTopics(v.categories),cover:String(v.imageLinks?.thumbnail||v.imageLinks?.smallThumbnail||'').replace(/^http:/,'https:'),year:String(v.publishedDate||'').slice(0,4),source:'Google Books'};
   });
 }
 function healthSearchPlans(b,provider,title){
-  const isbn=healthKnownISBN(b.isbn)?String(b.isbn).replace(/[^0-9Xx]/g,''):'';
-  const plans=[];
+  if(!title)return [];
   if(provider==='openlibrary'){
-    const base={limit:'15',fields:'key,title,author_name,cover_i,isbn,subject,first_publish_year'};
-    if(isbn)plans.push({kind:'ISBN',url:'https://openlibrary.org/search.json?'+new URLSearchParams({...base,isbn})});
-    if(title)plans.push({kind:'title',url:'https://openlibrary.org/search.json?'+new URLSearchParams({...base,title})});
-    // A wider query can match alternate punctuation or a differently indexed subtitle.
+    const base={limit:'15',fields:'key,title,author_name,cover_i,subject,first_publish_year'};
+    const plans=[{kind:'title',url:'https://openlibrary.org/search.json?'+new URLSearchParams({...base,title})}];
     const words=healthTitleTokens(title).slice(0,6).join(' ');
     if(words&&words!==authorNameKey(title))plans.push({kind:'wider title',url:'https://openlibrary.org/search.json?'+new URLSearchParams({...base,q:words})});
-  }else{
-    if(isbn)plans.push({kind:'ISBN',url:'https://www.googleapis.com/books/v1/volumes?'+new URLSearchParams({q:'isbn:'+isbn,maxResults:'15',printType:'books'})});
-    if(title)plans.push({kind:'title',url:'https://www.googleapis.com/books/v1/volumes?'+new URLSearchParams({q:'intitle:"'+title.replace(/"/g,'')+'"',maxResults:'15',printType:'books'})});
+    return plans;
   }
-  return plans;
+  return [{kind:'title',url:'https://www.googleapis.com/books/v1/volumes?'+new URLSearchParams({q:'intitle:"'+title.replace(/"/g,'')+'"',maxResults:'15',printType:'books'})}];
 }
 async function healthSearch(provider='openlibrary'){
   const b=book(healthBookId),target=document.getElementById('healthResults');if(!b||!target)return;
   const request=++healthRequest;healthMatches=[];healthChosen=null;healthProvider=provider;
   const title=String(document.getElementById('healthSearchTitle')?.value||b.title||'').trim();
-  const isbn=healthKnownISBN(b.isbn)?String(b.isbn).replace(/[^0-9Xx]/g,''):'';
-  if(!title&&!isbn){target.innerHTML='<div class="book-lookup-error">Enter a title to search.</div>';return}
+  if(!title){target.innerHTML='<div class="book-lookup-error">Enter a title to search.</div>';return}
   const plans=healthSearchPlans(b,provider,title);
   healthLookupStates[String(b.id)]={status:'searching',provider,when:Date.now()};
   target.innerHTML=`<div class="book-lookup-empty" role="status">Checking ${provider==='google'?'Google Books':'Open Library'} for <strong>${esc(title||isbn)}</strong>…</div>`;
@@ -769,15 +760,15 @@ async function healthSearch(provider='openlibrary'){
       target.innerHTML=`<div class="book-lookup-empty" role="status">Searching ${provider==='google'?'Google Books':'Open Library'} by ${esc(plan.kind)}…</div>`;
       // Release lookups and health lookups share a queue so we don't hammer Open Library.
       const json=provider==='openlibrary'?await fetchCatalogue(plan.url):await bookDetailsJSON(plan.url);
-      const records=healthCatalogueItems(json,provider,isbn);
-      const matches=records.filter(m=>!!m.title&&(healthTitleClose(m.title,title)||healthTitleClose(m.title,b.title)||(plan.kind==='ISBN'&&isbn&&m.isbn===isbn)));
+      const records=healthCatalogueItems(json,provider);
+      const matches=records.filter(m=>!!m.title&&(healthTitleClose(m.title,title)||healthTitleClose(m.title,b.title)));
       counts.push(`${plan.kind}: ${records.length} results, ${matches.length} matching`);
       if(matches.length){all.push(...matches);status=plan.kind;break}
     }
     if(request!==healthRequest||healthBookId!==b.id||!document.getElementById('healthResults'))return;
     const seen=new Set();
     healthMatches=all.filter(m=>{const key=[normaliseBookName(m.title),authorNameKey(m.author),m.isbn,m.cover].join('|');if(seen.has(key))return false;seen.add(key);return true}).sort((a,c)=>{
-      const rank=m=>(isbn&&m.isbn===isbn?30:0)+(healthKnownAuthor(b.author)&&authorNameKey(m.author)===authorNameKey(b.author)?15:0)+(healthTitleClose(m.title,b.title)?5:0)+(m.cover?3:0)+(m.genre?2:0)+(m.isbn?1:0);
+      const rank=m=>(healthKnownAuthor(b.author)&&authorNameKey(m.author)===authorNameKey(b.author)?15:0)+(healthTitleClose(m.title,b.title)?5:0)+(m.cover?3:0)+(m.genre?2:0)+(m.isbn?1:0);
       return rank(c)-rank(a)
     }).slice(0,8);
     healthSearchNote=counts.join(' · ');
@@ -795,13 +786,13 @@ function healthShowCandidates(){
   if(!healthMatches.length){target.innerHTML=`<div class="book-lookup-empty" role="status"><strong>${isAdvanceReader(b)?'Prerelease not indexed by this catalogue yet':'No matching catalogue record found'}</strong><p>${esc(healthSearchNote||'The catalogue returned no useful matches.')}</p></div>${sourceLinks(b)}<p class="muted small">Try a shorter search title or the other catalogue. You can also paste details from the saved NetGalley or Goodreads listing in Edit book. A missing prerelease record is not an error.</p>`;return}
   target.innerHTML=`<div class="book-lookup-result-header">${healthMatches.length} potential edition${healthMatches.length===1?'':'s'} · Choose the correct one</div><p class="muted small">${esc(healthSearchNote)}</p>`+healthMatches.map((m,i)=>{
     const conflict=healthKnownAuthor(b.author)&&m.author&&authorNameKey(m.author)!==authorNameKey(b.author);const titleDiff=!bookDetailsMatchTitle(m.title,b.title);
-    return `<div class="health-match"><div class="health-match-cover">${m.cover?`<img src="${esc(m.cover)}" alt="Cover preview of ${esc(m.title)}" referrerpolicy="no-referrer" loading="lazy" onerror="this.style.display='none'">`:'<span aria-hidden="true">✦</span>'}</div><div class="health-match-info"><strong>${esc(m.title)}</strong><p>${esc(m.author||'Author unavailable')} ${m.year?'· '+esc(m.year):''}</p><p><strong>ISBN:</strong> ${esc(m.isbn||'Not provided')} · <strong>Genre:</strong> ${esc(m.genre||'Not provided')}</p>${conflict?'<p class="health-caution">Author differs — verify this edition carefully.</p>':''}${titleDiff?'<p class="health-caution">Title differs — confirm that this is your edition.</p>':''}<small>${esc(m.source)}</small><button type="button" class="secondary" onclick="healthPreview(${i})">Preview changes</button></div></div>`;
+    return `<div class="health-match"><div class="health-match-cover">${m.cover?`<img src="${esc(m.cover)}" alt="Cover preview of ${esc(m.title)}" referrerpolicy="no-referrer" loading="lazy" onerror="this.style.display='none'">`:'<span aria-hidden="true">✦</span>'}</div><div class="health-match-info"><strong>${esc(m.title)}</strong><p>${esc(m.author||'Author unavailable')} ${m.year?'· '+esc(m.year):''}</p><p><strong>Genre:</strong> ${esc(m.genre||'Not provided')}</p>${conflict?'<p class="health-caution">Author differs — verify this edition carefully.</p>':''}${titleDiff?'<p class="health-caution">Title differs — confirm that this is your edition.</p>':''}<small>${esc(m.source)}</small><button type="button" class="secondary" onclick="healthPreview(${i})">Preview changes</button></div></div>`;
   }).join('');
 }
 function healthPreview(index){
   const b=book(healthBookId),m=healthMatches[index],target=document.getElementById('healthResults');if(!b||!m||!target)return;
   healthChosen=index;
-  const missing=healthFlags(b),values={cover:m.cover,author:m.author,isbn:m.isbn,genre:m.genre};
+  const missing=healthFlags(b),values={cover:m.cover,author:m.author,genre:m.genre};
   const opts=Object.entries(values).filter(([k,v])=>missing[k]&&!!v&&(k!=='cover'||/^https:\/\//i.test(v)));
   const authorConflict=healthKnownAuthor(b.author)&&m.author&&authorNameKey(m.author)!==authorNameKey(b.author);
   target.innerHTML=`<div class="health-review"><button type="button" class="ghost" onclick="healthShowCandidates()">← Back to matches</button><h4>Review proposed changes</h4><p class="muted small">${esc(m.title)} by ${esc(m.author||'Unknown author')} · ${esc(m.source)}${m.year?' · '+esc(m.year):''}</p>${m.cover?`<img class="health-preview-cover" src="${esc(m.cover)}" alt="Catalogue cover for ${esc(m.title)}" loading="lazy" referrerpolicy="no-referrer">`:''}${authorConflict?'<p class="health-caution">This author is different from your saved one. Confirm it is the right book.</p>':''}${opts.length?`<p>Only missing fields can be updated. Uncheck anything you don't want.</p><div class="health-options">${opts.map(([key,value])=>`<label class="health-option"><input type="checkbox" data-health-field="${key}" checked><span><strong>${esc(HEALTH_FIELD_NAMES[key])}</strong><small>${key==='cover'?'Use this edition’s pictured cover':esc(value)}</small></span></label>`).join('')}</div><button type="button" onclick="healthApply()">Apply selected details</button>`:'<div class="empty">This edition has no extra information for the missing fields. Try another result or source.</div>'}<p class="muted small">Your title, status, progress, reading logs, review, rating, shelves and existing details are kept.</p></div>`;
@@ -810,15 +801,14 @@ function healthApply(){
   const b=book(healthBookId),m=healthMatches[healthChosen],target=document.getElementById('healthResults');if(!b||!m||!target)return;
   const allowed=[...target.querySelectorAll('input[data-health-field]:checked')].map(el=>el.dataset.healthField);
   if(!allowed.length){target.querySelector('.health-review')?.insertAdjacentHTML('beforeend','<p class="muted small" role="status">Choose at least one detail to apply.</p>');return}
-  const original={author:b.author,isbn:b.isbn,genre:b.genre,cover:data.coverCache?.[b.id],checkedAt:data.coverCheckedAt?.[b.id]};
+  const original={author:b.author,genre:b.genre,cover:data.coverCache?.[b.id],checkedAt:data.coverCheckedAt?.[b.id]};
   const changes=[];
   if(allowed.includes('author')&&!healthKnownAuthor(b.author)&&m.author){b.author=m.author;changes.push('author')}
-  if(allowed.includes('isbn')&&!healthKnownISBN(b.isbn)&&healthKnownISBN(m.isbn)){b.isbn=m.isbn;changes.push('ISBN')}
   if(allowed.includes('genre')&&!usefulGenre(b.genre)&&usefulGenre(m.genre)){b.genre=m.genre;changes.push('genre')}
   if(allowed.includes('cover')&&!healthKnownCover(b)&&/^https:\/\//i.test(m.cover||'')){data.coverCache=data.coverCache||{};data.coverCache[b.id]=m.cover;data.coverCheckedAt=data.coverCheckedAt||{};data.coverCheckedAt[b.id]=Date.now();changes.push('cover')}
   if(!changes.length){toast('No new details were applied');return}
   if(!save()){
-    b.author=original.author;b.isbn=original.isbn;b.genre=original.genre;
+    b.author=original.author;b.genre=original.genre;
     if(changes.includes('cover')){
       if(original.cover===undefined)delete data.coverCache[b.id];else data.coverCache[b.id]=original.cover;
       if(original.checkedAt===undefined)delete data.coverCheckedAt[b.id];else data.coverCheckedAt[b.id]=original.checkedAt;
