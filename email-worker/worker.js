@@ -40,7 +40,7 @@ function parseApproval(email) {
   const titleMatch = subject.match(/approved request to view\s+(.+?)(?:\s+from\s+.+)?$/i);
   const title = titleMatch ? titleMatch[1].trim().replace(/[.!]+$/, "") : "";
   const text = plainText(email);
-  const authorMatch = text.match(/(?:^|\n)\s*(?:by|author\s*:)\s*([^\n]{2,100})/im);
+  const authorMatch = text.match(/(?:^|\n)\s*author\s*:\s*([^\n]{2,100})/im);
   const publisherMatch = text.match(/(?:^|\n)\s*(?:publisher|published by)\s*:\s*([^\n]{2,100})/im);
   const dateMatch = text.match(/(?:^|\n)\s*(?:publication date|pub date|on sale date)\s*:\s*([^\n]{4,50})/im);
   const linkMatch = (text + " " + String(email.html || "")).match(/https?:\/\/www\.netgalley\.com\/catalog\/book\/\d+[^\s"'<>]*/i);
@@ -400,17 +400,24 @@ async function enrichBook(details) {
     metadata.author = netGalley.author;
   }
 
-  const google = await lookupGoogleBooks(details.title, netGalley.author || details.author || metadata.author);
+  // For NetGalley approvals, never trust a generic "by ..." line from the
+  // email or a third-party title search as the book author. Those lines can
+  // belong to reviewers or unrelated page content. The exact catalogue page
+  // is the authority; if it cannot provide an author, leave it blank.
+  const hasNetGalleyUrl = Boolean(details.netgalley_url);
+  const google = await lookupGoogleBooks(details.title, netGalley.author || (hasNetGalleyUrl ? "" : details.author || metadata.author));
   mergeMetadata(metadata, google);
+  if (hasNetGalleyUrl) metadata.author = netGalley.author || "";
 
   const needsFallback = !metadata.author || !metadata.publisher || !metadata.publication_date ||
     !metadata.isbn || !metadata.cover_url || !metadata.description || !metadata.genre;
   if (needsFallback) {
-    const openLibrary = await lookupOpenLibrary(details.title, details.author || metadata.author);
+    const openLibrary = await lookupOpenLibrary(details.title, netGalley.author || (hasNetGalleyUrl ? "" : details.author || metadata.author));
     mergeMetadata(metadata, openLibrary);
   }
+  if (hasNetGalleyUrl) metadata.author = netGalley.author || "";
 
-  details.author ||= metadata.author;
+  details.author = hasNetGalleyUrl ? (netGalley.author || "") : (details.author || metadata.author);
   details.publisher ||= metadata.publisher;
   details.publication_date ||= metadata.publication_date;
   details.isbn = metadata.isbn;
