@@ -1918,14 +1918,19 @@ function arcGuidedForm(b){
   return `<section class="guide-wrap" aria-label="Guided Review questions"><div class="arc-eyebrow">GUIDED REVIEW · OPTIONAL</div><h3>Your thoughts, your words</h3><p>Answer whichever questions help. Your answers save automatically in this browser. Build an editable review without AI writing, rewriting or embellishing anything.</p>
     ${arcGuideField(g,'first','First impressions','What did you think overall? Was it what you expected?')}
     ${arcGuideField(g,'characters','Characters','Did you connect with them? Did they develop as the book went on?')}
+     ${arcGuideField(g,'setting','Setting and atmosphere','Did the location, time period or atmosphere bring the story to life?')}
     <div class="guide-field"><label for="guide_pace">Pacing</label><p class="guide-question">How did the story move?</p><select id="guide_pace" name="guide_pace"><option value="">Choose if you wish</option>${[['slow','Slow'],['balanced','About right'],['fast','Fast']].map(([v,t])=>`<option value="${v}" ${g.pace===v?'selected':''}>${t}</option>`).join('')}</select></div>
     <div id="guidePacingExtra" class="guide-pacing-extra guide-field" ${g.pace?'':'hidden'}><label id="guidePacingLabel" for="guide_pacingDetail">A little more about the pacing</label><textarea id="guide_pacingDetail" name="guide_pacingDetail" rows="2" maxlength="5000">${esc(g.pacingDetail||'')}</textarea></div>
     ${arcGuideField(g,'story','Story and surprises','Was the plot original? Did anything surprise you? Avoid revealing spoilers here.')}
+     ${arcGuideField(g,'writing','Writing style and themes','How did you find the author’s writing? Were there themes or ideas that stayed with you?')}
     ${arcGuideField(g,'ending','The ending','Did the conclusion satisfy you? Would you read another book by this author?')}
+     <div class="guide-field"><label for="guide_format">Book format / type (optional)</label><select id="guide_format" name="guide_format"><option value="" ${!g.format?'selected':''}>Not specified</option><option value="audiobook" ${g.format==='audiobook'?'selected':''}>Audiobook</option><option value="nonfiction" ${g.format==='nonfiction'?'selected':''}>Nonfiction</option></select></div>
+     <div id="guideFormatExtra" class="guide-field" ${g.format?'':'hidden'}><label id="guideFormatLabel" for="guide_formatDetail">${g.format==='audiobook'?'Narration and production':'Research and structure'}</label><p class="guide-question" id="guideFormatPrompt">${g.format==='audiobook'?'How was the narration, delivery, character voices and audio production?':'Was the information well researched, clearly explained and logically structured?'}</p><textarea id="guide_formatDetail" name="guide_formatDetail" rows="2" maxlength="5000">${esc(g.formatDetail||'')}</textarea></div>
     <div class="guide-field"><label for="guide_why">Why this rating?</label><p class="guide-question" id="guideWhyPrompt">${esc(ARC_GUIDE_RATING[rating])}</p><textarea id="guide_why" name="guide_why" rows="3" maxlength="5000" placeholder="What earned the rating — and what kept it from being higher?">${esc(g.why||'')}</textarea></div>
     ${arcGuideField(g,'recommend','Would you recommend it?','Who do you think would enjoy this book?')}
     <div class="guide-field"><label>Quick impressions (optional)</label><p class="guide-question">Tap any that fit. These are prompts only and will not appear in your review unless you write about them.</p><div class="guide-tags">${ARC_GUIDE_TAGS.map(t=>`<label class="guide-tag"><input type="checkbox" name="guide_tag" value="${esc(t)}" ${(g.tags||[]).includes(t)?'checked':''}>${esc(t)}</label>`).join('')}</div></div>
-    <details class="guide-spoilers"><summary>Spoiler notes (private)</summary><p>Keep plot twists here for your own reference. These notes are never included by the Build Review buttons.</p><textarea name="guide_spoilers" rows="3" maxlength="6000" placeholder="Private spoiler notes">${esc(g.spoilers||'')}</textarea></details>
+    <details class="guide-spoilers"><summary>Content warnings (optional)</summary><p>Record potentially upsetting themes or subjects for your own reference. These notes stay private and are never added to a review automatically.</p><textarea name="guide_contentWarnings" rows="2" maxlength="3000" placeholder="Content notes, if relevant">${esc(g.contentWarnings||'')}</textarea></details>
+     <details class="guide-spoilers"><summary>Spoiler notes (private)</summary><p>Keep plot twists here for your own reference. These notes are never included by the Build Review buttons.</p><textarea name="guide_spoilers" rows="3" maxlength="6000" placeholder="Private spoiler notes">${esc(g.spoilers||'')}</textarea></details>
     <div class="guide-stamp" id="guideSavedStatus" role="status">${g.updatedAt?'Your guided answers are saved on this device.':'Your answers will save automatically.'}</div>
     <div class="guide-actions"><button type="button" onclick="arcGuideBuild(false)">Build full review from answers</button><button type="button" class="secondary" onclick="arcGuideBuild(true)">Build short review</button></div>
     <p>Only your written answers are joined into paragraphs, without changing their wording. Review and edit the draft below before posting. Private spoiler notes are excluded.</p></section>`;
@@ -1937,6 +1942,11 @@ function arcGuideUpdateQuestions(){
   const pace=f.elements.namedItem('guide_pace').value;
   const extra=document.getElementById('guidePacingExtra');if(extra)extra.hidden=!pace;
   const label=document.getElementById('guidePacingLabel');if(label)label.textContent=pace==='slow'?'Was it slow throughout, or did it pick up?':pace==='fast'?'Did the fast pace work, or did anything feel rushed?':'What worked about the pacing?';
+   const format=f.elements.namedItem('guide_format')?.value||'';
+   const formatExtra=document.getElementById('guideFormatExtra');if(formatExtra)formatExtra.hidden=!format;
+   const formatLabel=document.getElementById('guideFormatLabel'),formatPrompt=document.getElementById('guideFormatPrompt');
+   if(formatLabel)formatLabel.textContent=format==='audiobook'?'Narration and production':'Research and structure';
+   if(formatPrompt)formatPrompt.textContent=format==='audiobook'?'How was the narration, delivery, character voices and audio production?':'Was the information well researched, clearly explained and logically structured?';
 }
 function arcGuideCapture(event,key){
   const f=document.getElementById('arcReviewForm'),b=arcGet(decodeURIComponent(key));
@@ -1945,7 +1955,7 @@ function arcGuideCapture(event,key){
   // Do not replace the submitted review while the user is answering prompts.
   if(!n.startsWith('guide_')&&!['rating','review','reviewShort','reviewDisclosure'].includes(n))return;
   const fd=new FormData(f),g=arcGuideValues(b);
-  for(const field of ['first','characters','pace','pacingDetail','story','ending','why','recommend','spoilers']){
+  for(const field of ['first','characters','setting','pace','pacingDetail','story','writing','ending','format','formatDetail','contentWarnings','why','recommend','spoilers']){
     g[field]=String(fd.get('guide_'+field)||'');
   }
   g.tags=fd.getAll('guide_tag').filter(x=>ARC_GUIDE_TAGS.includes(x));
@@ -1964,7 +1974,7 @@ function arcGuideBuild(short=false){
   const id=f.dataset.arcId,b=arcGet(id);if(!b)return;
   const g=arcGuideValues(b);
   // Raw answer text only: no machine-generated transitions, spoilers, or tags.
-  const keys=short?['first','why','recommend']:['first','characters','pacingDetail','story','ending','why','recommend'];
+  const keys=short?['first','why','recommend']:['first','characters','setting','pacingDetail','story','writing','formatDetail','ending','why','recommend'];
   const paragraphs=keys.map(k=>String(g[k]||'').trim()).filter(Boolean);
   if(!paragraphs.length){alert('Answer at least one of the guided questions first.');return}
   const draft=paragraphs.join('\n\n');
@@ -1986,7 +1996,8 @@ function arcOpenReview(id){
     <hr class="guide-divider"><h3>Editable review drafts</h3><p class="arc-help">You can type directly, or use the Build buttons above. Your words and edits save automatically on this device.</p>
     <div class="field"><label>Full review</label><textarea name="review" rows="7" maxlength="30000" placeholder="Your full review appears here — edit it however you like.">${esc(b.review||'')}</textarea></div>
     <div class="field"><label>Short social version (optional)</label><textarea name="reviewShort" rows="3" maxlength="2000" placeholder="Build a short version or write your own.">${esc(b.reviewShort||'')}</textarea></div>
-    <div class="field"><label>ARC disclosure line</label><input name="reviewDisclosure" value="${esc(b.reviewDisclosure===undefined?'I received an advance reader copy of this book. This is my honest review.':b.reviewDisclosure)}" placeholder="Optional transparency statement"></div>
+    <details class="arc-optional-links"><summary>Final review checklist</summary><ul class="arc-help"><li>Is the plot introduction spoiler-free?</li><li>Have you checked names and book details?</li><li>Does the review explain your rating?</li><li>Have you included any disclosure required by the review platform?</li><li>Are any content warnings appropriate to share?</li></ul><p class="arc-help">This is a reminder only. Nothing is changed or added to your review automatically.</p></details>
+     <div class="field"><label>ARC disclosure line</label><input name="reviewDisclosure" value="${esc(b.reviewDisclosure===undefined?'I received an advance reader copy of this book. This is my honest review.':b.reviewDisclosure)}" placeholder="Optional transparency statement"></div>
     <div class="field"><label>Where does this need posting?</label><div class="arc-checkbox-grid">${checklist}</div></div>
     <details class="arc-optional-links"><summary>Optional direct review-page links</summary><p class="arc-help">Save the specific review or book-page URL for each website. Otherwise Open goes to its main website.</p><div class="arc-links-grid">${ARC_DESTINATIONS.map((p,i)=>`<div class="field"><label>${esc(p)} link</label><input name="targetLink${i}" type="url" placeholder="https://…" value="${esc(b.arcTargetLinks?.[p]||'')}"></div>`).join('')}</div></details>
     <div class="arc-actions"><button type="submit">Save review & destinations</button><button class="secondary" type="button" onclick="closeModal()">Close</button></div></form><div id="arcPosting"></div>`);
