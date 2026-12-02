@@ -1498,6 +1498,25 @@ function arcStatsPanel(arcs){
 }
 
 function arcTop(){return `<div class="arc-section-head"><div class="arc-eyebrow">BETWEEN THE PAGES v${APP_VERSION} · ARC EDITION</div><h2>Make every early read count.</h2><p>Keep your advance copies, review drafts and publication-day tasks together.</p></div>`}
+function arcReminderItems(arcs){
+  const reminders=[];
+  const add=(b,date,type,label)=>{
+    if(!arcValidDate(date))return;
+    const days=arcDayDiff(date);
+    if(days===14||days===7||days===0||(type==='deadline'&&days<0))reminders.push({book:b,date,type,days,label});
+  };
+  arcs.forEach(b=>{
+    if(arcComplete(b))return;
+    if(arcTargets(b).length)add(b,b.arcDueDate,'deadline','Review submission deadline');
+    add(b,b.publicationDate,'publication','Publication day');
+    if(!arcReviewAvailable(b))add(b,b.arcReviewOpenDate,'opens','Review posting opens');
+  });
+  return reminders.sort((a,b)=>a.days-b.days||a.date.localeCompare(b.date)).map(x=>{
+    const when=x.days<0?Math.abs(x.days)+' day'+(Math.abs(x.days)===1?'':'s')+' overdue':x.days===0?'Today':'In '+x.days+' days';
+    const prompt=x.days<0?'Review deadline passed':x.days===0?(x.type==='publication'?'Publication day is today':x.label+' is today'):(x.days===7?'One week away':'Two weeks away');
+    return {...x,subtitle:when+' · '+prompt};
+  });
+}
 function arcHome(){
   const arcs=arcAll();
   const due=arcs.filter(b=>!arcComplete(b)&&arcValidDate(b.arcDueDate)).sort((a,b)=>a.arcDueDate.localeCompare(b.arcDueDate));
@@ -1506,6 +1525,7 @@ function arcHome(){
   const ready=arcs.filter(b=>arcReviewReady(b)&&!arcComplete(b)&&arcTargets(b).length).sort((a,b)=>(a.arcDueDate||'9999').localeCompare(b.arcDueDate||'9999'));
   const work=arcs.filter(b=>b.status!=='read'&&!arcReviewReady(b));
   const events=arcs.flatMap(arcDateItems).filter(x=>x.days>=0&&x.days<=180).sort((a,b)=>a.date.localeCompare(b.date)||({deadline:0,archive:1,opens:2,publication:3}[a.type]-{deadline:0,archive:1,opens:2,publication:3}[b.type]));
+  const reminders=arcReminderItems(arcs);
   const recentDue=due.filter(b=>arcDayDiff(b.arcDueDate)<=14).length;
   const downloadRows=download.map(b=>arcInboxRow(b,`${arcDueLabel({arcDueDate:b.arcArchiveDate})} · Archive/download cutoff, not a review deadline`,'Downloaded','arcToggleDownload'));
   const writeRows=write.map(b=>arcInboxRow(b,(b.arcDueDate?'Review due '+arcWhen(b.arcDueDate):'No review deadline specified')+' · '+(b.arcProvider||'ARC'),'Write','arcOpenReview'));
@@ -1514,6 +1534,7 @@ function arcHome(){
     <div class="beta-welcome-strip"><div><strong>✦ You're using the Between the Pages beta</strong><p>We'd love your ideas and your bug reports. Help us make reviewing easier for everyone.</p></div><button class="secondary" type="button" onclick="go('betaHelp')">Help shape the app ›</button></div>
     <section class="arc-panel" id="pendingArcImportsPanel"><div class="arc-panel-header"><div><span class="arc-eyebrow">NETGALLEY EMAIL IMPORT</span><h3>Pending ARC approvals</h3></div><button type="button" class="secondary" onclick="loadPendingArcImports()">Refresh</button></div><div id="pendingArcImportsContent"><p class="arc-help">Checking for new approvals…</p></div></section>
     <div class="arc-dashboard-hero"><div><span class="arc-hero-eyebrow">YOUR NEXT ACTION</span><h3>${ready.length?'Reviews ready to share':write.length?'A review to write':download.length?'Check your download dates':'Keep your review commitments organised'}</h3><p>Track commitments, not pages. Nothing posts to outside websites without you.</p><div class="arc-actions"><button onclick="arcOpenBook()">＋ Add an ARC or link</button><button class="secondary" onclick="go('reviewsV2')">Review Hub</button></div></div><span class="arc-hero-icon" aria-hidden="true">✦</span></div>
+    ${reminders.length?arcInboxPanel('Smart reminders','14 DAYS · 7 DAYS · TODAY · OVERDUE',reminders.map(x=>arcInboxRow(x.book,x.subtitle+' · '+x.label,'Review','arcOpenReview'))):''}
     <div class="arc-stats"><div class="arc-stat"><span>ARCs tracked</span><strong>${arcs.length}</strong><small>${work.length} still to finish reading</small></div><div class="arc-stat"><span>Reviews to write</span><strong>${write.length}</strong><small>Finished without a draft</small></div><div class="arc-stat"><span>Ready to share</span><strong>${ready.length}</strong><small>Posting checklist outstanding</small></div><div class="arc-stat"><span>Deadlines soon</span><strong>${recentDue}</strong><small>Due within 14 days or overdue</small></div></div>
     <div class="arc-panels v24-inbox">
       ${arcInboxPanel('Download reminders','ARCHIVE / DOWNLOAD DATES',downloadRows,'No outstanding archive-date reminders.')}
