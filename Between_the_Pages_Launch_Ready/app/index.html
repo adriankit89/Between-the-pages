@@ -752,7 +752,7 @@ async function healthSearch(provider='openlibrary'){
   if(!title){target.innerHTML='<div class="book-lookup-error">Enter a title to search.</div>';return}
   const plans=healthSearchPlans(b,provider,title);
   healthLookupStates[String(b.id)]={status:'searching',provider,when:Date.now()};
-  target.innerHTML=`<div class="book-lookup-empty" role="status">Checking ${provider==='google'?'Google Books':'Open Library'} for <strong>${esc(title||isbn)}</strong>…</div>`;
+  target.innerHTML=`<div class="book-lookup-empty" role="status">Checking ${provider==='google'?'Google Books':'Open Library'} for <strong>${esc(title)}</strong>…</div>`;
   const counts=[];const all=[];let status='';
   try{
     for(const plan of plans){
@@ -767,8 +767,8 @@ async function healthSearch(provider='openlibrary'){
     }
     if(request!==healthRequest||healthBookId!==b.id||!document.getElementById('healthResults'))return;
     const seen=new Set();
-    healthMatches=all.filter(m=>{const key=[normaliseBookName(m.title),authorNameKey(m.author),m.isbn,m.cover].join('|');if(seen.has(key))return false;seen.add(key);return true}).sort((a,c)=>{
-      const rank=m=>(healthKnownAuthor(b.author)&&authorNameKey(m.author)===authorNameKey(b.author)?15:0)+(healthTitleClose(m.title,b.title)?5:0)+(m.cover?3:0)+(m.genre?2:0)+(m.isbn?1:0);
+    healthMatches=all.filter(m=>{const key=[normaliseBookName(m.title),authorNameKey(m.author),m.cover].join('|');if(seen.has(key))return false;seen.add(key);return true}).sort((a,c)=>{
+      const rank=m=>(healthKnownAuthor(b.author)&&authorNameKey(m.author)===authorNameKey(b.author)?15:0)+(healthTitleClose(m.title,b.title)?5:0)+(m.cover?3:0)+(m.genre?2:0);
       return rank(c)-rank(a)
     }).slice(0,8);
     healthSearchNote=counts.join(' · ');
