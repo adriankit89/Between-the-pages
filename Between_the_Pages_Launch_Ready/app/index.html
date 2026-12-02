@@ -1812,6 +1812,7 @@ function arcOpenBook(id){
   clearTimeout(arcLookupTimer);arcLookupSeq++;arcLookupMatches=[];arcSelectedCover='';
   const source=b?.arcProvider||localStorage.getItem('btp_last_arc_provider')||'NetGalley';
   modal(b?'Edit ARC':'Quick Add ARC','Start with just a title. Let book catalogues do the typing.',`<form id="arcEditForm" novalidate onsubmit="event.preventDefault();return false;">
+    <div id="arcSaveError" role="alert" aria-live="assertive" hidden style="margin:12px 0;padding:12px;border:1px solid #b45309;border-radius:10px;background:#fff7ed;color:#7c2d12;font-weight:600"></div>
     <div class="v24-link-box"><label for="arcImportLink">Have a book link? Paste it here</label><div class="arc-quick-title"><input id="arcImportLink" name="arcImportLink" type="url" inputmode="url" placeholder="https://www.netgalley.co.uk/catalog/book/…" value="${esc(b?.arcSourceUrl||'')}"><button class="secondary" type="button" onclick="arcImportFromLink()">Use link</button></div><p id="arcLinkStatus" class="arc-help" role="status">Recognises the provider and attempts public catalogue lookup; private book pages may still require a title.</p></div>
     <div class="field"><label>Book title *</label><div class="arc-quick-title"><input name="title" required maxlength="300" value="${esc(b?.title||'')}" placeholder="e.g. The Truth About Rookery Farm" oninput="arcAutoLookupLater(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();arcQuickLookup()}"><button class="secondary" type="button" onclick="arcQuickLookup()">Find details</button></div><p class="arc-help">Type the title to search automatically. Choose the correct result to fill in the details.</p></div>
     <div id="arcLookupResults" aria-live="polite"></div>
@@ -1836,42 +1837,60 @@ function arcOpenBook(id){
   </form>`);
 }
 function arcToggleReadingYear(){const form=document.getElementById('arcEditForm'),field=document.getElementById('arcReadingYearField');if(!field||!form)return;const finished=form.elements.namedItem('status').value==='read';field.hidden=!finished;const year=form.elements.namedItem('readYear');if(finished&&year&&!year.value)year.value=String(new Date().getFullYear())}
+function arcShowSaveError(message,fieldName){
+  const box=document.getElementById('arcSaveError');
+  if(box){box.textContent=message;box.hidden=false;}
+  if(fieldName){const field=document.getElementById('arcEditForm')?.elements.namedItem(fieldName);if(field){field.focus();field.scrollIntoView({behavior:'smooth',block:'center'});}}
+  return false;
+}
 function arcSaveBook(event,key){
-  event.preventDefault();
-  const f=event.currentTarget?.form||event.target?.closest?.('form')||document.getElementById('arcEditForm');if(!f){toast('Could not read the ARC form. Please close it and try again.');return false;}const fd=new FormData(f),original=key?arcGet(decodeURIComponent(key)):null;
-  const title=String(fd.get('title')||'').trim();if(!title)return alert('Please enter a book title');
-  const source=String(fd.get('sourceUrl')||fd.get('arcImportLink')||'').trim();if(source&&!arcUrl(source))return alert('Provider links must begin with https://');
-  const provider=fd.get('provider'),status=fd.get('status')||original?.status||'to-read';
-  const approvalReceivedDate=String(fd.get('arcApprovalReceivedDate')||original?.arcApprovalReceivedDate||'');
-  const customDays=String(fd.get('arcDueInDaysCustom')||'').trim();
-  const selectedDays=String(fd.get('arcDueInDays')||'').trim();
-  let dueInDays=customDays!==''?Number(customDays):(selectedDays&&selectedDays!=='custom'?Number(selectedDays):null);
-  if(selectedDays==='custom'&&customDays==='')return alert('Enter the custom number of days for this ARC.');
-  if(dueInDays===null&&!original)dueInDays=Number(data.settings.arcReviewDays)||30;
-  let calculatedDueDate=String(fd.get('arcDueDate')||'');
-  if(dueInDays!==null){
-    if(!Number.isInteger(dueInDays)||dueInDays<1||dueInDays>365){alert('Enter a whole number from 1 to 365 in the custom days box.');f.elements.namedItem('arcDueInDaysCustom').focus();return;}
-    if(!/^\d{4}-\d{2}-\d{2}$/.test(approvalReceivedDate))return alert('Please set the approval received date first.');
-    const base=new Date(approvalReceivedDate+'T12:00:00');
-    base.setDate(base.getDate()+dueInDays);
-    calculatedDueDate=[base.getFullYear(),String(base.getMonth()+1).padStart(2,'0'),String(base.getDate()).padStart(2,'0')].join('-');
+  if(event?.preventDefault)event.preventDefault();
+  const f=document.getElementById('arcEditForm');
+  if(!f)return toast('Could not find the ARC form. Close it and open it again.');
+  const box=document.getElementById('arcSaveError');if(box){box.hidden=true;box.textContent='';}
+  try{
+    const fd=new FormData(f),original=key?arcGet(decodeURIComponent(key)):null;
+    const title=String(fd.get('title')||'').trim();
+    if(!title)return arcShowSaveError('Please enter the book title before saving.','title');
+    const source=String(fd.get('sourceUrl')||fd.get('arcImportLink')||'').trim();
+    if(source&&!arcUrl(source))return arcShowSaveError('The provider link must start with https://. Please check the link.','sourceUrl');
+    const provider=fd.get('provider'),status=fd.get('status')||original?.status||'to-read';
+    const approvalReceivedDate=String(fd.get('arcApprovalReceivedDate')||original?.arcApprovalReceivedDate||'');
+    const customDays=String(fd.get('arcDueInDaysCustom')||'').trim();
+    const selectedDays=String(fd.get('arcDueInDays')||'').trim();
+    let dueInDays=customDays!==''?Number(customDays):(selectedDays&&selectedDays!=='custom'?Number(selectedDays):null);
+    if(selectedDays==='custom'&&customDays==='')return arcShowSaveError('You selected a custom review period. Enter the number of days (1–365), or choose a standard period.','arcDueInDaysCustom');
+    if(dueInDays===null&&!original)dueInDays=Number(data.settings.arcReviewDays)||30;
+    let calculatedDueDate=String(fd.get('arcDueDate')||'');
+    if(dueInDays!==null){
+      if(!Number.isInteger(dueInDays)||dueInDays<1||dueInDays>365)return arcShowSaveError('The review period must be a whole number between 1 and 365.','arcDueInDaysCustom');
+      if(!/^\d{4}-\d{2}-\d{2}$/.test(approvalReceivedDate))return arcShowSaveError('Please enter the date you received the approval email.','arcApprovalReceivedDate');
+      const base=new Date(approvalReceivedDate+'T12:00:00');
+      if(Number.isNaN(base.getTime()))return arcShowSaveError('The approval received date is not valid. Please choose the date again.','arcApprovalReceivedDate');
+      base.setDate(base.getDate()+dueInDays);
+      calculatedDueDate=[base.getFullYear(),String(base.getMonth()+1).padStart(2,'0'),String(base.getDate()).padStart(2,'0')].join('-');
+    }
+    const item={...(original||{}),id:original?.id||'arc_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,7),title,
+      author:String(fd.get('author')||'').trim(),publisher:String(fd.get('publisher')||'').trim(),
+      genre:String(fd.get('genre')||'').trim(),
+      isPreRelease:true,arcEntry:true,arcProvider:provider,arcSourceUrl:source,
+      publicationDate:fd.get('publicationDate')||'',arcApprovalReceivedDate,arcReviewPeriodDays:dueInDays||original?.arcReviewPeriodDays||null,arcDueDate:calculatedDueDate,arcArchiveDate:fd.get('arcArchiveDate')||'',arcReviewOpenDate:fd.get('arcReviewOpenDate')||'',arcDownloadedAt:fd.has('arcDownloaded')?(original?.arcDownloadedAt||arcToday()):'',
+      status,readYear:status==='read'?String(fd.get('readYear')||original?.readYear||new Date().getFullYear()):String(original?.readYear||''),
+      arcNotes:String(fd.get('notes')||''),
+      arcTargets:original?.arcTargets||[provider==='Publisher / author'||provider==='Other'?'Goodreads':provider].filter(p=>ARC_DESTINATIONS.includes(p)),
+      arcPosted:original?.arcPosted||{}};
+    if(source&&item.arcProvider==='NetGalley')item.netgalleyUrl=source;
+    if(!original)data.books.unshift(item);else Object.assign(original,item);
+    if(arcSelectedCover){data.coverCache=data.coverCache||{};data.coverCache[item.id]=arcSelectedCover;}
+    try{localStorage.setItem('btp_last_arc_provider',String(provider))}catch(_){}
+    if(!save())return arcShowSaveError('The ARC details could not be saved to this browser. Please check available storage and try again.');
+    closeModal();render();toast(original?'ARC saved':'ARC added — review reminders ready');
+    if(pendingArcImportId){const importedId=pendingArcImportId;pendingArcImportId=null;window.BTPAccount?.updatePendingArcImport(importedId,'imported').then(()=>loadPendingArcImports()).catch(error=>console.warn('ARC import status update failed:',error));}
+    return true;
+  }catch(error){
+    console.error('ARC save failed:',error);
+    return arcShowSaveError('Unexpected save error: '+(error?.message||String(error))+' — please send us this exact message.');
   }
-  const item={...(original||{}),id:original?.id||'arc_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,7),title,
-    author:String(fd.get('author')||'').trim(),publisher:String(fd.get('publisher')||'').trim(),
-    genre:String(fd.get('genre')||'').trim(),
-    isPreRelease:true,arcEntry:true,arcProvider:provider,arcSourceUrl:source,
-    publicationDate:fd.get('publicationDate')||'',arcApprovalReceivedDate,arcReviewPeriodDays:dueInDays||original?.arcReviewPeriodDays||null,arcDueDate:calculatedDueDate,arcArchiveDate:fd.get('arcArchiveDate')||'',arcReviewOpenDate:fd.get('arcReviewOpenDate')||'',arcDownloadedAt:fd.has('arcDownloaded')?(original?.arcDownloadedAt||arcToday()):'',
-    status,readYear:status==='read'?String(fd.get('readYear')||original?.readYear||new Date().getFullYear()):String(original?.readYear||''),
-    arcNotes:String(fd.get('notes')||''),
-    arcTargets:original?.arcTargets||[provider==='Publisher / author'||provider==='Other'?'Goodreads':provider].filter(p=>ARC_DESTINATIONS.includes(p)),
-    arcPosted:original?.arcPosted||{}};
-  if(source&&item.arcProvider==='NetGalley')item.netgalleyUrl=source;
-  if(!original)data.books.unshift(item);else Object.assign(original,item);
-  if(arcSelectedCover){data.coverCache=data.coverCache||{};data.coverCache[item.id]=arcSelectedCover;}
-  try{localStorage.setItem('btp_last_arc_provider',String(provider))}catch(_){}
-  if(!save())return;
-  closeModal();render();toast(original?'ARC saved':'ARC added — review reminders ready');
-  if(pendingArcImportId){const importedId=pendingArcImportId;pendingArcImportId=null;window.BTPAccount?.updatePendingArcImport(importedId,'imported').then(()=>loadPendingArcImports()).catch(error=>console.warn('ARC import status update failed:',error));}
 }
 
 function arcPromote(id){const b=arcGet(id);if(!b)return;if(!confirm(`Move “${b.title}” into My ARCs? Its existing review and reading history will stay.`))return;b.isPreRelease=true;b.arcEntry=true;b.arcProvider=b.netgalleyUrl?'NetGalley':b.arcProvider||'Publisher / author';b.arcTargets=arcTargets(b).length?arcTargets(b):['Goodreads'];b.arcPosted=b.arcPosted||{};save();render();toast('Book added to your ARC shelf')}
