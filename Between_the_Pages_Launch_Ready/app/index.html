@@ -1505,7 +1505,7 @@ function arcHome(){
   const write=arcs.filter(b=>b.status==='read'&&!arcReviewReady(b)).sort((a,b)=>(a.arcDueDate||'9999').localeCompare(b.arcDueDate||'9999'));
   const ready=arcs.filter(b=>arcReviewReady(b)&&!arcComplete(b)&&arcTargets(b).length).sort((a,b)=>(a.arcDueDate||'9999').localeCompare(b.arcDueDate||'9999'));
   const work=arcs.filter(b=>b.status!=='read'&&!arcReviewReady(b));
-  const events=arcs.flatMap(arcDateItems).filter(x=>x.days>=0&&x.days<=30).sort((a,b)=>a.date.localeCompare(b.date)||({deadline:0,archive:1,opens:2,publication:3}[a.type]-{deadline:0,archive:1,opens:2,publication:3}[b.type]));
+  const events=arcs.flatMap(arcDateItems).filter(x=>x.days>=0&&x.days<=180).sort((a,b)=>a.date.localeCompare(b.date)||({deadline:0,archive:1,opens:2,publication:3}[a.type]-{deadline:0,archive:1,opens:2,publication:3}[b.type]));
   const recentDue=due.filter(b=>arcDayDiff(b.arcDueDate)<=14).length;
   const downloadRows=download.map(b=>arcInboxRow(b,`${arcDueLabel({arcDueDate:b.arcArchiveDate})} · Archive/download cutoff, not a review deadline`,'Downloaded','arcToggleDownload'));
   const writeRows=write.map(b=>arcInboxRow(b,(b.arcDueDate?'Review due '+arcWhen(b.arcDueDate):'No review deadline specified')+' · '+(b.arcProvider||'ARC'),'Write','arcOpenReview'));
@@ -1519,8 +1519,8 @@ function arcHome(){
       ${arcInboxPanel('Download reminders','ARCHIVE / DOWNLOAD DATES',downloadRows,'No outstanding archive-date reminders.')}
       ${arcInboxPanel('Reviews to write','FINISHED · NO DRAFT',writeRows,'No finished ARCs waiting for a review.')}
       ${arcInboxPanel('Ready to post','DRAFT WRITTEN · SUBMISSIONS OPEN',readyRows,'No completed drafts awaiting submission.')}
-      <section class="arc-panel"><div class="arc-panel-header"><div><span class="arc-eyebrow">NEXT 30 DAYS</span><h3>Upcoming dates <span class="v24-count">${events.length}</span></h3></div></div>
-      ${events.length?events.slice(0,7).map(x=>`<div class="v24-date-row"><div><strong>${esc(x.book.title)}</strong><small>${esc(x.label)} · ${esc(arcWhen(x.date))} ${x.days===0?'(today)':`(in ${x.days}d)`}</small></div><button type="button" class="secondary" onclick="arcCalendar('${arcKey(x.book)}','${x.type}')">Calendar</button></div>`).join(''):'<p class="arc-help">No dated commitments in the next 30 days.</p>'}<p class="arc-help">In-app reminders appear when you open the app. Calendar buttons export events; automatic push notifications aren't enabled.</p></section>
+      <section class="arc-panel"><div class="arc-panel-header"><div><span class="arc-eyebrow">NEXT 6 MONTHS</span><h3>Upcoming dates <span class="v24-count">${events.length}</span></h3></div></div>
+      ${events.length?events.slice(0,7).map(x=>`<div class="v24-date-row"><div><strong>${esc(x.book.title)}</strong><small>${esc(x.label)} · ${esc(arcWhen(x.date))} ${x.days===0?'(today)':`(in ${x.days}d)`}</small></div><button type="button" class="secondary" onclick="arcCalendar('${arcKey(x.book)}','${x.type}')">Calendar</button></div>`).join(''):'<p class="arc-help">No dated commitments in the next six months.</p>'}<p class="arc-help">In-app reminders appear when you open the app. Calendar buttons export events; automatic push notifications aren't enabled.</p></section>
     </div>
     ${arcStatsPanel(arcs)}
     ${!arcs.length&&data.books.length?`<div class="arc-notice"><strong>Your older library is safe.</strong> ${data.books.length} books remain accessible via <button class="arc-link-inline" onclick="go('legacy')">Previous library</button>.</div>`:''}`;
