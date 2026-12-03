@@ -1,17 +1,29 @@
 
 export default {
   async fetch(request, env) {
-    const allowedOrigins = new Set([
-      "https://between-the-pages-c26.pages.dev"
-    ]);
+    const productionOrigin = "https://between-the-pages-c26.pages.dev";
     const origin = request.headers.get("Origin");
+    // Allow the production app and HTTPS preview deployments belonging to
+    // this exact Cloudflare Pages project. Do not allow lookalike domains.
+    const isAllowedOrigin = (value) => {
+      if (!value) return false;
+      if (value === productionOrigin) return true;
+      try {
+        const parsed = new URL(value);
+        return parsed.origin === value &&
+          parsed.protocol === "https:" &&
+          parsed.hostname.endsWith(".between-the-pages-c26.pages.dev");
+      } catch (_) {
+        return false;
+      }
+    };
     const corsHeaders = () => {
       const headers = {
         "Content-Type": "application/json",
         "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
         "Access-Control-Allow-Headers": "Authorization, Content-Type"
       };
-      if (origin && allowedOrigins.has(origin)) {
+      if (origin && isAllowedOrigin(origin)) {
         headers["Access-Control-Allow-Origin"] = origin;
         headers["Vary"] = "Origin";
       }
@@ -21,7 +33,7 @@ export default {
     const respond = (data, status = 200) =>
       new Response(JSON.stringify(data), { status, headers: corsHeaders() });
 
-    if (origin && !allowedOrigins.has(origin)) {
+    if (origin && !isAllowedOrigin(origin)) {
       return new Response(JSON.stringify({ error: "Origin not allowed" }), {
         status: 403,
         headers: { "Content-Type": "application/json" }
@@ -29,7 +41,7 @@ export default {
     }
 
     if (request.method === "OPTIONS") {
-      if (!origin || !allowedOrigins.has(origin)) {
+      if (!origin || !isAllowedOrigin(origin)) {
         return new Response(null, { status: 403 });
       }
       return new Response(null, { status: 204, headers: corsHeaders() });
