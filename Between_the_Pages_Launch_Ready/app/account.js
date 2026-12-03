@@ -57,6 +57,7 @@
   };
   function queueAutomaticBackup() {
     if (!authUser || !autoBackupEnabled) return;
+    retryCount = 0;
     try { queuedSnapshot = JSON.parse(JSON.stringify(data)); }
     catch (_) { cloudBackupStatus('Could not prepare the cloud backup. Your on-device copy is unchanged.'); return; }
     clearTimeout(uploadTimer);
@@ -82,7 +83,7 @@
         uploadTimer = setTimeout(runAutomaticBackup, 1200);
       }
     } catch (error) {
-      queuedSnapshot = snapshot;
+      if (!queuedSnapshot) queuedSnapshot = snapshot;
       retryCount += 1;
       if (retryCount <= 3) {
         const delay = Math.min(30000, 5000 * Math.pow(2, retryCount - 1));
