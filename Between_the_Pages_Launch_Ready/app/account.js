@@ -27,6 +27,86 @@
     if (signInPanel) signInPanel.hidden = authMode !== 'signin';
     if (createPanel) createPanel.hidden = authMode !== 'create';
   };
+  const AUTO_BACKUP_KEY = 'btp_cloud_auto_backup_v1';
+  const LAST_CLOUD_BACKUP_KEY = 'btp_cloud_backup_last_success_v1';
+  let autoBackupEnabled = true;
+  let lastCloudBackupAt = null;
+  let queuedSnapshot = null;
+  let uploadTimer = null;
+  let uploadInFlight = false;
+  let retryCount = 0;
+  const readBackupPreferences = () => {
+    try {
+      const saved = localStorage.getItem(AUTO_BACKUP_KEY);
+      autoBackupEnabled = saved === null ? true : saved === 'on';
+      lastCloudBackupAt = localStorage.getItem(LAST_CLOUD_BACKUP_KEY) || null;
+    } catch (_) { autoBackupEnabled = true; }
+  };
+  const cloudBackupStatus = (messageText) => {
+    const node = $('btpCloudBackupStatus');
+    if (!node) return;
+    if (messageText) { node.textContent = messageText; return; }
+    node.textContent = lastCloudBackupAt
+      ? 'Last successful cloud backup: ' + new Date(lastCloudBackupAt).toLocaleString() + '.'
+      : 'No cloud backup has completed from this device yet.';
+  };
+  const rememberSuccessfulBackup = (updatedAt) => {
+    lastCloudBackupAt = updatedAt || new Date().toISOString();
+    try { localStorage.setItem(LAST_CLOUD_BACKUP_KEY, lastCloudBackupAt); } catch (_) {}
+    cloudBackupStatus();
+  };
+  function queueAutomaticBackup() {
+    if (!authUser || !autoBackupEnabled) return;
+    try { queuedSnapshot = JSON.parse(JSON.stringify(data)); }
+    catch (_) { cloudBackupStatus('Could not prepare the cloud backup. Your on-device copy is unchanged.'); return; }
+    clearTimeout(uploadTimer);
+    cloudBackupStatus('Changes saved on this device. Cloud backup scheduled…');
+    uploadTimer = setTimeout(runAutomaticBackup, 5000);
+  }
+  async function runAutomaticBackup() {
+    if (!authUser || !autoBackupEnabled || !queuedSnapshot || uploadInFlight) return;
+    if (!navigator.onLine) {
+      cloudBackupStatus('Offline. Your changes are safe on this device; cloud backup will retry when you reconnect.');
+      return;
+    }
+    const snapshot = queuedSnapshot;
+    queuedSnapshot = null;
+    uploadInFlight = true;
+    cloudBackupStatus('Backing up your latest changes…');
+    try {
+      const result = await cloudRequest('POST', snapshot);
+      rememberSuccessfulBackup(result.updated_at);
+      retryCount = 0;
+      if (queuedSnapshot) {
+        clearTimeout(uploadTimer);
+        uploadTimer = setTimeout(runAutomaticBackup, 1200);
+      }
+    } catch (error) {
+      queuedSnapshot = snapshot;
+      retryCount += 1;
+      if (retryCount <= 3) {
+        const delay = Math.min(30000, 5000 * Math.pow(2, retryCount - 1));
+        cloudBackupStatus('Cloud backup failed. Retrying shortly. Your on-device data is safe.');
+        clearTimeout(uploadTimer);
+        uploadTimer = setTimeout(runAutomaticBackup, delay);
+      } else {
+        cloudBackupStatus('Cloud backup could not complete: ' + (error.message || 'connection error') + ' Your on-device data is safe. We will try again when you reconnect or make another change.');
+      }
+    } finally {
+      uploadInFlight = false;
+    }
+  }
+  function hookSaveForAutomaticBackup() {
+    if (typeof window.save !== 'function' || window.save.__btpCloudHooked) return;
+    const originalSave = window.save;
+    const wrappedSave = function() {
+      const saved = originalSave.apply(this, arguments);
+      if (saved) queueAutomaticBackup();
+      return saved;
+    };
+    wrappedSave.__btpCloudHooked = true;
+    window.save = wrappedSave;
+  }
   const renderStatus = () => {
     const node = $('btpAccountStatus');
     if (!node) return;
@@ -39,6 +119,9 @@
     if (forms) forms.hidden = !!authUser;
     if (signout) signout.hidden = !authUser;
     renderAuthMode();
+    const toggle = $('btpAutoBackupToggle');
+    if (toggle) toggle.checked = autoBackupEnabled;
+    cloudBackupStatus();
   };
   const refreshPanel = () => { renderStatus(); };
   async function cloudRequest(method, body) {
@@ -108,6 +191,7 @@
     message('Uploading your library…');
     try {
       const result = await cloudRequest('POST', data);
+      rememberSuccessfulBackup(result.updated_at);
       message('Cloud backup saved successfully' + (result.updated_at ? ' (' + new Date(result.updated_at).toLocaleString() + ').' : '.'));
     } catch (error) { message(error.message, true); }
   }
@@ -169,7 +253,9 @@
             <button type="button" id="btpCloudBackup">Back up this device</button>
             <button type="button" class="secondary" id="btpCloudRestore">Restore cloud backup</button>
           </div>
-          <p class="arc-help">Back up uploads this device's current library. Restore replaces this device's current library with the saved cloud copy. Neither happens automatically.</p>
+          <div class="field"><label><input type="checkbox" id="btpAutoBackupToggle" checked> Automatically back up after changes</label></div>
+          <p class="arc-help" id="btpCloudBackupStatus" role="status" aria-live="polite">Checking cloud backup status…</p>
+          <p class="arc-help">Automatic backups wait until you have stopped making changes for a few seconds. Failed uploads are retried. Restore replaces this device's current library with the saved cloud copy.</p>
         </div>
         <div class="arc-actions"><button type="button" class="secondary" id="btpSignOut" hidden>Sign out</button></div>
         <p id="btpAuthMessage" class="arc-help" role="status" aria-live="polite"></p>
@@ -219,6 +305,18 @@
         btpSignOut: signOut, btpCloudBackup: backupDevice, btpCloudRestore: restoreCloud
       };
       if (actions[id]) actions[id]();
+    });
+    document.addEventListener('change', (event) => {
+      if (event.target?.id !== 'btpAutoBackupToggle') return;
+      autoBackupEnabled = !!event.target.checked;
+      try { localStorage.setItem(AUTO_BACKUP_KEY, autoBackupEnabled ? 'on' : 'off'); } catch (_) {}
+      if (autoBackupEnabled) {
+        cloudBackupStatus('Automatic cloud backup is on. Your next saved change will be backed up.');
+      } else {
+        clearTimeout(uploadTimer);
+        queuedSnapshot = null;
+        cloudBackupStatus('Automatic cloud backup is off. You can still use Back up this device.');
+      }
     });
   }
   function addRecoveryPasswordForm() {
@@ -314,7 +412,10 @@
       document.head.appendChild(tag);
       return;
     }
+    readBackupPreferences();
     client = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+    hookSaveForAutomaticBackup();
+    window.addEventListener('online', () => { if (queuedSnapshot && autoBackupEnabled) { retryCount = 0; clearTimeout(uploadTimer); uploadTimer = setTimeout(runAutomaticBackup, 1000); } });
     window.BTPAccount = {
       isSignedIn: () => !!authUser,
       listPendingArcImports,
