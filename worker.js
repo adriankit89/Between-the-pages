@@ -1,18 +1,50 @@
 
 export default {
   async fetch(request, env) {
-    const cors = {
-      "Content-Type": "application/json",
-      "Access-Control-Allow-Origin": "*",
-      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-      "Access-Control-Allow-Headers": "Authorization, Content-Type"
+    const productionOrigin = "https://between-the-pages-c26.pages.dev";
+    const origin = request.headers.get("Origin");
+    // Allow the production app and HTTPS preview deployments belonging to
+    // this exact Cloudflare Pages project. Do not allow lookalike domains.
+    const isAllowedOrigin = (value) => {
+      if (!value) return false;
+      if (value === productionOrigin) return true;
+      try {
+        const parsed = new URL(value);
+        return parsed.origin === value &&
+          parsed.protocol === "https:" &&
+          parsed.hostname.endsWith(".between-the-pages-c26.pages.dev");
+      } catch (_) {
+        return false;
+      }
+    };
+    const corsHeaders = () => {
+      const headers = {
+        "Content-Type": "application/json",
+        "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+        "Access-Control-Allow-Headers": "Authorization, Content-Type"
+      };
+      if (origin && isAllowedOrigin(origin)) {
+        headers["Access-Control-Allow-Origin"] = origin;
+        headers["Vary"] = "Origin";
+      }
+      return headers;
     };
 
     const respond = (data, status = 200) =>
-      new Response(JSON.stringify(data), { status, headers: cors });
+      new Response(JSON.stringify(data), { status, headers: corsHeaders() });
+
+    if (origin && !isAllowedOrigin(origin)) {
+      return new Response(JSON.stringify({ error: "Origin not allowed" }), {
+        status: 403,
+        headers: { "Content-Type": "application/json" }
+      });
+    }
 
     if (request.method === "OPTIONS") {
-      return new Response(null, { status: 204, headers: cors });
+      if (!origin || !isAllowedOrigin(origin)) {
+        return new Response(null, { status: 403 });
+      }
+      return new Response(null, { status: 204, headers: corsHeaders() });
     }
 
     const url = new URL(request.url);
@@ -69,7 +101,26 @@ export default {
         }
 
         stage = "reading backup payload";
-        const backup = await request.json();
+        const maxBackupBytes = 25 * 1024 * 1024;
+        const contentType = request.headers.get("Content-Type") || "";
+        if (!contentType.toLowerCase().includes("application/json")) {
+          return respond({ error: "Backup must be sent as JSON" }, 415);
+        }
+        const declaredLength = Number(request.headers.get("Content-Length") || 0);
+        if (declaredLength > maxBackupBytes) {
+          return respond({ error: "Backup exceeds the 25 MB limit" }, 413);
+        }
+        const rawBackup = await request.text();
+        const actualLength = new TextEncoder().encode(rawBackup).length;
+        if (actualLength > maxBackupBytes) {
+          return respond({ error: "Backup exceeds the 25 MB limit" }, 413);
+        }
+        let backup;
+        try {
+          backup = JSON.parse(rawBackup);
+        } catch (_) {
+          return respond({ error: "Backup contains invalid JSON" }, 400);
+        }
 
         if (!backup || typeof backup !== "object" ||
             Array.isArray(backup)) {
@@ -112,9 +163,8 @@ export default {
           const detail = await dbResponse.text();
           console.error("Backup metadata update failed:", detail);
           return respond({
-            error: "Backup saved to R2, but metadata update failed",
-            stage,
-            detail: detail.slice(0, 1000)
+            error: "Backup saved, but backup metadata could not be updated",
+            stage
           }, 500);
         }
 
@@ -129,8 +179,7 @@ export default {
         console.error("Backup error at stage " + stage + ":", detail);
         return respond({
           error: "Backup failed",
-          stage,
-          detail: detail.slice(0, 1000)
+          stage
         }, 500);
       }
     }
@@ -161,26 +210,6 @@ export default {
       } catch (error) {
         console.error("Restore error:", error);
         return respond({ error: "Restore failed" }, 500);
-      }
-    }
-
-    // Preserve existing email receiver
-    if (path === "/" && request.method === "POST") {
-      try {
-        const body = await request.json();
-
-        console.log(
-          "Received inbound email:",
-          JSON.stringify(body)
-        );
-
-        return respond({ received: true });
-
-      } catch (error) {
-        return respond({
-          received: false,
-          error: "Invalid JSON"
-        }, 400);
       }
     }
 
