@@ -146,7 +146,7 @@
     const password = $('btpCreatePassword')?.value || '';
     const confirm = $('btpAuthConfirm')?.value || '';
     if (!email) return message('Enter your email address.', true);
-    if (password.length < 8) return message('Your password must be at least 8 characters.', true);
+    if (password.length < 12) return message('Your password must be at least 12 characters.', true);
     if (password !== confirm) return message('The passwords do not match.', true);
     message('Creating your account…');
     const { data, error } = await client.auth.signUp({
@@ -241,8 +241,8 @@
             </div>
           </div>
           <div id="btpCreateAccountPanel" hidden>
-            <div class="field"><label for="btpCreatePassword">Create password</label><input id="btpCreatePassword" type="password" autocomplete="new-password" minlength="8" placeholder="At least 8 characters"></div>
-            <div class="field"><label for="btpAuthConfirm">Confirm password</label><input id="btpAuthConfirm" type="password" autocomplete="new-password" minlength="8" placeholder="Enter your password again"></div>
+            <div class="field"><label for="btpCreatePassword">Create password</label><input id="btpCreatePassword" type="password" autocomplete="new-password" minlength="12" placeholder="At least 12 characters"></div>
+            <div class="field"><label for="btpAuthConfirm">Confirm password</label><input id="btpAuthConfirm" type="password" autocomplete="new-password" minlength="12" placeholder="Enter your password again"></div>
             <div class="arc-actions">
               <button type="button" id="btpSignUp">Create account</button>
               <button type="button" class="secondary" id="btpShowSignIn">Back to sign in</button>
@@ -301,7 +301,7 @@
       const id = event.target?.id;
       const actions = {
         btpSignIn: signIn, btpSignUp: signUp, btpForgot: forgotPassword,
-        btpShowCreate: () => { authMode = 'create'; renderAuthMode(); message('Create your account with a password of at least 8 characters.'); },
+        btpShowCreate: () => { authMode = 'create'; renderAuthMode(); message('Create your account with a password of at least 12 characters.'); },
         btpShowSignIn: () => { authMode = 'signin'; renderAuthMode(); message(''); },
         btpSignOut: signOut, btpCloudBackup: backupDevice, btpCloudRestore: restoreCloud
       };
@@ -334,8 +334,8 @@
         <section class="arc-panel" id="btpNewPasswordPanel">
           <h3>Choose a new password</h3>
           <p class="arc-help">Use the link from your reset email to set a new password. If this link has expired, request another reset email.</p>
-          <div class="field"><label for="btpNewPassword">New password</label><input id="btpNewPassword" type="password" minlength="8" autocomplete="new-password"></div>
-          <div class="field"><label for="btpNewPasswordConfirm">Confirm new password</label><input id="btpNewPasswordConfirm" type="password" minlength="8" autocomplete="new-password"></div>
+          <div class="field"><label for="btpNewPassword">New password</label><input id="btpNewPassword" type="password" minlength="12" autocomplete="new-password"></div>
+          <div class="field"><label for="btpNewPasswordConfirm">Confirm new password</label><input id="btpNewPasswordConfirm" type="password" minlength="12" autocomplete="new-password"></div>
           <button type="button" id="btpSaveNewPassword">Save new password</button>
           <p id="btpResetMessage" class="arc-help" role="status" aria-live="polite"></p>
         </section>`);
@@ -348,7 +348,7 @@
         const a = $('btpNewPassword')?.value || '';
         const b = $('btpNewPasswordConfirm')?.value || '';
         const out = $('btpResetMessage');
-        if (a.length < 8) { out.textContent = 'Use at least 8 characters.'; return; }
+        if (a.length < 12) { out.textContent = 'Use at least 12 characters.'; return; }
         if (a !== b) { out.textContent = 'The passwords do not match.'; return; }
 
         button.disabled = true;
