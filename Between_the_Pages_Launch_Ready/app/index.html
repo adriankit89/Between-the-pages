@@ -2053,8 +2053,7 @@ function arcSaveProof(key,code){
   b.arcPosted[p].reviewUrl=url;
   if(save()){arcRenderPosting(b);toast(url?'Published review URL saved':'Review URL cleared')}
 }
-async function arcOpenExternal(url){const a=document.createElement('a');a.href=url;a.target='_blank';a.rel='external noopener noreferrer';a.style.display='none';document.body.appendChild(a);a.click();a.remove();}
-function arcCopyAndOpen(key,code){
+async function arcCopyAndOpen(key,code){
   const b=arcGet(decodeURIComponent(key)),p=decodeURIComponent(code);
   if(!b||!arcTargets(b).includes(p))return;
   // Persist whatever the user has typed in the open Review Desk before copying.
@@ -2067,7 +2066,7 @@ function arcCopyAndOpen(key,code){
   let write;
   try{write=navigator.clipboard?.writeText(review)}catch(e){write=Promise.reject(e)}
   // Open during the original tap, before awaiting clipboard permissions, to reduce popup blocking on iOS.
-  arcOpenExternal(link);
+  window.open(link,'_blank','noopener,noreferrer');
   try{if(!write)throw Error('Clipboard unavailable');await write;toast('Review copied. Paste it on '+p+', then confirm Posted here.')}
   catch(_){window.prompt('Copy your review before posting:',review);toast('Website opened; copy the review from the prompt')}
 }
