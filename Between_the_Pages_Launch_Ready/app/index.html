@@ -1530,7 +1530,7 @@ function arcHome(){
   const arcs=arcAll();
   const due=arcs.filter(b=>!arcComplete(b)&&arcValidDate(b.arcDueDate)).sort((a,b)=>a.arcDueDate.localeCompare(b.arcDueDate));
   const download=arcs.filter(b=>!arcDownloaded(b)&&arcValidDate(b.arcArchiveDate)).sort((a,b)=>a.arcArchiveDate.localeCompare(b.arcArchiveDate));
-  const write=arcs.filter(b=>b.status==='read'&&!arcReviewReady(b)).sort((a,b)=>(a.arcDueDate||'9999').localeCompare(b.arcDueDate||'9999'));
+  const write=arcs.filter(b=>['read','dnf'].includes(b.status)&&!arcReviewReady(b)).sort((a,b)=>(a.arcDueDate||'9999').localeCompare(b.arcDueDate||'9999'));
   const ready=arcs.filter(b=>arcReviewReady(b)&&!arcComplete(b)&&arcTargets(b).length).sort((a,b)=>(a.arcDueDate||'9999').localeCompare(b.arcDueDate||'9999'));
   const work=arcs.filter(b=>b.status!=='read'&&!arcReviewReady(b));
   const events=arcs.flatMap(arcDateItems).filter(x=>x.days>=0&&x.days<=180).sort((a,b)=>a.date.localeCompare(b.date)||({deadline:0,archive:1,opens:2,publication:3}[a.type]-{deadline:0,archive:1,opens:2,publication:3}[b.type]));
