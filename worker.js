@@ -89,7 +89,26 @@ export default {
         }
 
         stage = "reading backup payload";
-        const backup = await request.json();
+        const maxBackupBytes = 25 * 1024 * 1024;
+        const contentType = request.headers.get("Content-Type") || "";
+        if (!contentType.toLowerCase().includes("application/json")) {
+          return respond({ error: "Backup must be sent as JSON" }, 415);
+        }
+        const declaredLength = Number(request.headers.get("Content-Length") || 0);
+        if (declaredLength > maxBackupBytes) {
+          return respond({ error: "Backup exceeds the 25 MB limit" }, 413);
+        }
+        const rawBackup = await request.text();
+        const actualLength = new TextEncoder().encode(rawBackup).length;
+        if (actualLength > maxBackupBytes) {
+          return respond({ error: "Backup exceeds the 25 MB limit" }, 413);
+        }
+        let backup;
+        try {
+          backup = JSON.parse(rawBackup);
+        } catch (_) {
+          return respond({ error: "Backup contains invalid JSON" }, 400);
+        }
 
         if (!backup || typeof backup !== "object" ||
             Array.isArray(backup)) {
