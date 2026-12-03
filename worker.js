@@ -1,18 +1,38 @@
 
 export default {
   async fetch(request, env) {
-    const cors = {
-      "Content-Type": "application/json",
-      "Access-Control-Allow-Origin": "*",
-      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-      "Access-Control-Allow-Headers": "Authorization, Content-Type"
+    const allowedOrigins = new Set([
+      "https://between-the-pages-c26.pages.dev"
+    ]);
+    const origin = request.headers.get("Origin");
+    const corsHeaders = () => {
+      const headers = {
+        "Content-Type": "application/json",
+        "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+        "Access-Control-Allow-Headers": "Authorization, Content-Type"
+      };
+      if (origin && allowedOrigins.has(origin)) {
+        headers["Access-Control-Allow-Origin"] = origin;
+        headers["Vary"] = "Origin";
+      }
+      return headers;
     };
 
     const respond = (data, status = 200) =>
-      new Response(JSON.stringify(data), { status, headers: cors });
+      new Response(JSON.stringify(data), { status, headers: corsHeaders() });
+
+    if (origin && !allowedOrigins.has(origin)) {
+      return new Response(JSON.stringify({ error: "Origin not allowed" }), {
+        status: 403,
+        headers: { "Content-Type": "application/json" }
+      });
+    }
 
     if (request.method === "OPTIONS") {
-      return new Response(null, { status: 204, headers: cors });
+      if (!origin || !allowedOrigins.has(origin)) {
+        return new Response(null, { status: 403 });
+      }
+      return new Response(null, { status: 204, headers: corsHeaders() });
     }
 
     const url = new URL(request.url);
@@ -112,9 +132,8 @@ export default {
           const detail = await dbResponse.text();
           console.error("Backup metadata update failed:", detail);
           return respond({
-            error: "Backup saved to R2, but metadata update failed",
-            stage,
-            detail: detail.slice(0, 1000)
+            error: "Backup saved, but backup metadata could not be updated",
+            stage
           }, 500);
         }
 
@@ -129,8 +148,7 @@ export default {
         console.error("Backup error at stage " + stage + ":", detail);
         return respond({
           error: "Backup failed",
-          stage,
-          detail: detail.slice(0, 1000)
+          stage
         }, 500);
       }
     }
@@ -161,26 +179,6 @@ export default {
       } catch (error) {
         console.error("Restore error:", error);
         return respond({ error: "Restore failed" }, 500);
-      }
-    }
-
-    // Preserve existing email receiver
-    if (path === "/" && request.method === "POST") {
-      try {
-        const body = await request.json();
-
-        console.log(
-          "Received inbound email:",
-          JSON.stringify(body)
-        );
-
-        return respond({ received: true });
-
-      } catch (error) {
-        return respond({
-          received: false,
-          error: "Invalid JSON"
-        }, 400);
       }
     }
 
