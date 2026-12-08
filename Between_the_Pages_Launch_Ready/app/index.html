@@ -2140,11 +2140,16 @@ function handleWidgetFinishRequest(){
   const params=new URLSearchParams(window.location.search);
   const id=params.get('widgetFinish');
   if(!id)return;
-  window.history.replaceState({},'',window.location.pathname+window.location.hash);
+  params.delete('widgetFinish');
+  const remainingQuery=params.toString();
+  window.history.replaceState({},'',window.location.pathname+(remainingQuery?'?'+remainingQuery:'')+window.location.hash);
   const b=book(id);
   if(!b){modal('Book not found','Your library on this device may not be up to date','<p>This book could not be found in the library stored in this browser. Open Between the Pages normally and check that your cloud backup has been restored.</p><div class="actions"><button type="button" class="secondary" onclick="closeModal()">Close</button></div>');return;}
   if(b.status==='read'){
     modal('Already finished','No changes made','<p><strong>'+esc(b.title)+'</strong> is already marked as finished.</p><div class="actions"><button type="button" class="secondary" onclick="closeModal()">Close</button></div>');return;
+  }
+  if(b.status!=='reading'){
+    modal('Book status has changed','No changes made','<p><strong>'+esc(b.title)+'</strong> is no longer marked as currently reading in this browser. Refresh the widget before trying again.</p><div class="actions"><button type="button" class="secondary" onclick="closeModal()">Close</button></div>');return;
   }
   modal('Mark this book finished?','Confirm the change to your library','<p>Are you sure you have finished <strong>'+esc(b.title)+'</strong>'+(b.author?' by '+esc(b.author):'')+'?</p><p class="arc-help">This will move it to Finished and start your existing review workflow. You can still edit its details afterwards.</p><div class="actions"><button type="button" id="widgetFinishConfirm">Yes, mark finished</button><button type="button" class="secondary" onclick="closeModal()">Cancel</button></div>');
   document.getElementById('widgetFinishConfirm')?.addEventListener('click',()=>{
