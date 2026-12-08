@@ -7,6 +7,7 @@ const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_mOfPT8PmG4ep444ikNUkKQ_DJLfX2TS
 const BACKUP_URL = "https://between-the-pages.akitajewski.workers.dev/backup";
 const APP_URL = "https://between-the-pages-c26.pages.dev/";
 const TOKEN_KEY = "btp_scriptable_refresh_token";
+const SCRIPTABLE_RUN_URL = "scriptable:///run?scriptName=Between%20the%20Pages";
 
 async function requestJSON(url, method, body, bearer) {
   const req = new Request(url);
@@ -97,7 +98,7 @@ async function makeWidget() {
       addText(widget, "Connect your account", Font.semiboldSystemFont(14), new Color("#242823"));
       widget.addSpacer(4);
       addText(widget, "Open Scriptable and run this script once to sign in.", Font.systemFont(10), new Color("#657067"));
-      widget.url = "scriptable:///run";
+      widget.url = SCRIPTABLE_RUN_URL;
       return widget;
     }
 
