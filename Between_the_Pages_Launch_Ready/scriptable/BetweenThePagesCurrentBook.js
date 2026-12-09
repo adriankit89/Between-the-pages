@@ -56,7 +56,10 @@ async function signInAndStoreToken() {
     "POST",
     { email, password }
   );
-  if (!result.refresh_token) {\n    const detail = result.msg || result.message || result.error_description || result.error;\n    throw new Error(detail ? "Supabase sign-in response: " + detail : "Supabase signed in but returned no refresh token. Check the Supabase Auth response settings.");\n  }
+  if (!result.refresh_token) {
+    const detail = result.msg || result.message || result.error_description || result.error;
+    throw new Error(detail ? "Supabase sign-in response: " + detail : "Supabase signed in but returned no refresh token. Check the Supabase Auth response settings.");
+  }
   Keychain.set(TOKEN_KEY, result.refresh_token);
   return result;
 }
