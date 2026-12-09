@@ -19,7 +19,21 @@ async function requestJSON(url, method, body, bearer) {
     req.body = JSON.stringify(body);
   }
   if (bearer) req.headers["Authorization"] = "Bearer " + bearer;
-  return await req.loadJSON();
+
+  const raw = await req.loadString();
+  let result;
+  try {
+    result = JSON.parse(raw);
+  } catch (_) {
+    throw new Error("The server returned an unreadable response (HTTP " +
+      (req.response ? req.response.statusCode : "unknown") + ").");
+  }
+  if (req.response && req.response.statusCode >= 400) {
+    const detail = result.msg || result.message || result.error_description ||
+      result.error || "Request rejected";
+    throw new Error("Sign-in failed (HTTP " + req.response.statusCode + "): " + detail);
+  }
+  return result;
 }
 
 async function signInAndStoreToken() {
@@ -42,7 +56,7 @@ async function signInAndStoreToken() {
     "POST",
     { email, password }
   );
-  if (!result.refresh_token) throw new Error("Supabase did not return a refresh token.");
+  if (!result.refresh_token) {\n    const detail = result.msg || result.message || result.error_description || result.error;\n    throw new Error(detail ? "Supabase sign-in response: " + detail : "Supabase signed in but returned no refresh token. Check the Supabase Auth response settings.");\n  }
   Keychain.set(TOKEN_KEY, result.refresh_token);
   return result;
 }
