@@ -13,12 +13,13 @@ async function requestJSON(url, method, body, bearer) {
   const req = new Request(url);
   req.method = method || "GET";
   req.timeoutInterval = 25;
-  req.headers = { "apikey": SUPABASE_PUBLISHABLE_KEY };
-  if (body !== undefined) {
-    req.headers["Content-Type"] = "application/json";
-    req.body = JSON.stringify(body);
-  }
-  if (bearer) req.headers["Authorization"] = "Bearer " + bearer;
+  req.headers = {
+    "apikey": SUPABASE_PUBLISHABLE_KEY,
+    "Accept": "application/json",
+    ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+    ...(bearer ? { "Authorization": "Bearer " + bearer } : {})
+  };
+  if (body !== undefined) req.body = JSON.stringify(body);
 
   const raw = await req.loadString();
   let result;
