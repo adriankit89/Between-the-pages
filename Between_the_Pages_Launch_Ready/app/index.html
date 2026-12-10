@@ -264,6 +264,7 @@ html,body{max-width:100%;overflow-x:clip}
 .app{padding-bottom:calc(165px + env(safe-area-inset-bottom,0px))}
 #content,.app,.card,.book-list,.shelf-book{min-width:0;max-width:100%}
 .library-book-card{display:flex;align-items:center;gap:12px;padding:12px 0;min-width:0;width:100%}
+.library-goodreads-button{flex:none;font-size:10px!important;padding:7px 8px!important;white-space:nowrap}
 .library-cover-button{display:block;padding:0;border:0;background:transparent!important;flex:0 0 54px;width:54px;box-shadow:none}
 .library-cover-button .cover{width:54px;height:75px;border-radius:7px;font-size:11px}
 .library-book-main{display:block;text-align:left;flex:1;min-width:0;max-width:100%;padding:5px 3px;background:transparent!important;border:0;color:var(--ink)!important;overflow-wrap:anywhere}
@@ -427,6 +428,7 @@ function readingLogLabel(l){const amount=Number(l.amount)||0;if(l.entryMode==='p
 function coverClass(i){return ['','gold','rose'][i%3]}
 function cover(b,i=0){let src=data.coverCache?.[b.id],id=encodeURIComponent(String(b.id)).replace(/'/g,'%27');return src&&healthKnownCover(b)?`<div class="cover has-cover"><img src="${esc(src)}" alt="Cover of ${esc(b.title)}" loading="lazy" referrerpolicy="no-referrer" onerror="noteBrokenCover(decodeURIComponent('${id}'),this)"></div>`:`<div class="cover ${coverClass(i)}">${esc((b.title||'Book').split(/\s+/).slice(0,3).join(' '))}</div>`}
 function bookRow(b,i=0){let p=pct(b),id=encodeURIComponent(b.id),arc=isAdvanceReader(b),release=arc?prereleaseState(b):null,releaseLabel=release==='upcoming'?'ARC · Upcoming':release==='released'?'ARC · Publication date passed':arc?'ARC · Release date unknown':'';return `<div class="book"><button class="cover-trigger" type="button" title="Find or change this cover" aria-label="Find or change cover for ${esc(b.title)}" onclick="chooseCover(decodeURIComponent('${id}'))">${cover(b,i)}</button><div class="book-info"><strong>${esc(b.title)}</strong><small>${esc(b.author||'Unknown author')} · ${b.status==='read'?'Finished':b.status==='reading'?'Currently reading':'To read'}</small>${releaseLabel?`<span class="bulk-arc-status">${releaseLabel}</span>`:''}<div class="progress"><span style="width:${p}%"></span></div><small>${b.unit==='percent'?Math.round(p)+'%':(b.progress||0)+(b.pages?' / '+b.pages+' pages':' pages')} ${b.status==='read'?'· '+'★'.repeat(Math.max(0,+b.rating||0)):''}</small></div><div class="actions"><button class="secondary small" onclick="editBook(decodeURIComponent('${id}'))">Edit</button><button class="danger small" onclick="deleteBook(decodeURIComponent('${id}'))" aria-label="Remove ${esc(b.title)}">Remove</button></div></div>`}
+function openBookOnGoodreads(id){const b=book(id);if(!b)return toast('Book not found');const saved=safeBookLink(b.goodreadsUrl,'goodreads');const query=[b.title,b.author].filter(Boolean).join(' ');window.open(saved||('https://www.goodreads.com/search?q='+encodeURIComponent(query)),'_blank','noopener,noreferrer');}
 function libraryBookRow(b,i=0){
   const id=encodeURIComponent(String(b.id)).replace(/'/g,'%27');
   const p=pct(b),arc=isAdvanceReader(b),release=arc?prereleaseState(b):null;
@@ -442,7 +444,7 @@ function libraryBookRow(b,i=0){
       <span class="library-book-meta"><span class="pill">${status}</span>${releaseLabel?`<span class="bulk-arc-status">${releaseLabel}</span>`:''}${stars?`<span aria-label="Rating ${+b.rating} out of 5">${stars}</span>`:''}</span>
       <span class="progress" aria-label="Reading progress ${Math.round(p)}%"><span style="width:${p}%"></span></span>
       <span class="library-book-hint">${esc(progress)} · Tap to edit details or shelf</span>
-    </button><span class="library-book-chevron" aria-hidden="true">›</span>
+    </button>${b.status==='read'?`<button type="button" class="secondary library-goodreads-button" onclick="event.stopPropagation();openBookOnGoodreads(decodeURIComponent('${id}'))" aria-label="Update ${esc(b.title)} on Goodreads">Goodreads</button>`:''}<span class="library-book-chevron" aria-hidden="true">›</span>
   </div>`;
 }
 function possibleDuplicateGroups(){
