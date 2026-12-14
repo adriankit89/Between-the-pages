@@ -146,7 +146,7 @@ function extractJsonLd(html) {
   return null;
 }
 
-function netGalleyMeta(html) {
+function netGalleyMeta(html, expectedTitle = "") {
   const result = emptyMetadata();
   const tags = html.match(/<meta\b[^>]*>/gi) || [];
   const meta = {};
@@ -202,16 +202,36 @@ function netGalleyMeta(html) {
     .replace(/\n{2,}/g, "\n"))
     .replace(/\r/g, "\n");
 
-  const visibleAuthor = visibleText.match(/(?:^|\n)\s*by\s+([^\n]{2,100})/im);
-  // The visible author beside the catalogue title is more reliable than
-  // generic social/meta author tags, which can refer to a different person.
-  if (visibleAuthor) {
-    result.author = cleanText(visibleAuthor[1], 120);
+  // Match the author only in the short block directly below the exact
+  // catalogue title. A page-wide "by ..." match can pick up reviewers or
+  // unrelated content elsewhere on the page.
+  const visibleLines = visibleText.split("\n").map(line => line.trim()).filter(Boolean);
+  const wantedTitle = normaliseTitle(expectedTitle);
+  const titleLineIndex = wantedTitle
+    ? visibleLines.findIndex(line => normaliseTitle(line) === wantedTitle)
+    : -1;
+  if (titleLineIndex >= 0) {
+    for (let i = titleLineIndex + 1; i < Math.min(visibleLines.length, titleLineIndex + 9); i++) {
+      const authorLine = visibleLines[i].match(/^by\s+(.{2,100})$/i);
+      if (authorLine) {
+        result.author = cleanText(authorLine[1], 120);
+        break;
+      }
+    }
   }
 
   const visibleDate = visibleText.match(/\bPub\s+Date\s+([^|\n]{4,50})/i);
   if (!result.publication_date && visibleDate) {
     result.publication_date = cleanText(visibleDate[1], 60);
+  }
+  const dateLineIndex = visibleLines.findIndex(line => /\bPub\s+Date\b/i.test(line));
+  if (!result.publisher && dateLineIndex >= 0 && visibleLines[dateLineIndex + 1]) {
+    result.publisher = cleanText(visibleLines[dateLineIndex + 1].split("|")[0], 120);
+  }
+  const visibleIsbn = visibleText.match(/\bISBN\s*[:|]?\s*([0-9X][0-9X -]{8,20})/i);
+  if (!result.isbn && visibleIsbn) result.isbn = preferredIsbn(visibleIsbn[1]);
+  if (!result.genre && dateLineIndex >= 0 && visibleLines[dateLineIndex + 2]) {
+    result.genre = cleanText(visibleLines[dateLineIndex + 2].replace(/\s*\|\s*/g, ", "), 500);
   }
 
   if (!result.genre) {
@@ -253,7 +273,7 @@ async function fetchWithTimeout(url, options = {}) {
   return fetch(url, { ...options, signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS) });
 }
 
-async function fetchNetGalleyMetadata(bookUrl) {
+async function fetchNetGalleyMetadata(bookUrl, expectedTitle = "") {
   if (!bookUrl) return emptyMetadata();
   let parsed;
   try { parsed = new URL(bookUrl); } catch { return emptyMetadata(); }
@@ -267,7 +287,7 @@ async function fetchNetGalleyMetadata(bookUrl) {
     });
     if (!response.ok || !response.headers.get("content-type")?.includes("text/html")) return emptyMetadata();
     const html = (await response.text()).slice(0, 1000000);
-    return netGalleyMeta(html);
+    return netGalleyMeta(html, expectedTitle);
   } catch (error) {
     console.warn("Could not retrieve NetGalley metadata:", error?.message || error);
     return emptyMetadata();
@@ -390,36 +410,33 @@ function mergeMetadata(target, source) {
 
 async function enrichBook(details) {
   const metadata = emptyMetadata();
-  const netGalley = await fetchNetGalleyMetadata(details.netgalley_url);
-  mergeMetadata(metadata, netGalley);
+  const hasNetGalleyUrl = Boolean(details.netgalley_url);
 
-  // When an approval email contains a misleading or unrelated "by" line,
-  // the author shown on that exact NetGalley catalogue page wins.
-  if (netGalley.author) {
-    details.author = netGalley.author;
-    metadata.author = netGalley.author;
+  // NetGalley catalogue pages are authoritative. Never use fuzzy Google Books
+  // or Open Library matches for an approval link: similar titles can be
+  // different books, with different authors, covers, and ISBNs.
+  if (hasNetGalleyUrl) {
+    const netGalley = await fetchNetGalleyMetadata(details.netgalley_url, details.title);
+    details.author = netGalley.author || "";
+    details.publisher = netGalley.publisher || "";
+    details.publication_date = netGalley.publication_date || details.publication_date || "";
+    details.isbn = netGalley.isbn || "";
+    details.cover_url = netGalley.cover_url || "";
+    details.description = netGalley.description || "";
+    details.genre = netGalley.genre || "";
+    return details;
   }
 
-  // For NetGalley approvals, never trust a generic "by ..." line from the
-  // email or a third-party title search as the book author. Those lines can
-  // belong to reviewers or unrelated page content. The exact catalogue page
-  // is the authority; if it cannot provide an author, leave it blank.
-  const hasNetGalleyUrl = Boolean(details.netgalley_url);
-  const google = await lookupGoogleBooks(details.title, netGalley.author || (hasNetGalleyUrl ? "" : details.author || metadata.author));
-  if (hasNetGalleyUrl) google.cover_url = "";
+  const google = await lookupGoogleBooks(details.title, details.author);
   mergeMetadata(metadata, google);
-  if (hasNetGalleyUrl) metadata.author = netGalley.author || "";
-
   const needsFallback = !metadata.author || !metadata.publisher || !metadata.publication_date ||
     !metadata.isbn || !metadata.cover_url || !metadata.description || !metadata.genre;
   if (needsFallback) {
-    const openLibrary = await lookupOpenLibrary(details.title, netGalley.author || (hasNetGalleyUrl ? "" : details.author || metadata.author));
-    if (hasNetGalleyUrl) openLibrary.cover_url = "";
+    const openLibrary = await lookupOpenLibrary(details.title, details.author || metadata.author);
     mergeMetadata(metadata, openLibrary);
   }
-  if (hasNetGalleyUrl) metadata.author = netGalley.author || "";
 
-  details.author = hasNetGalleyUrl ? (netGalley.author || "") : (details.author || metadata.author);
+  details.author = details.author || metadata.author;
   details.publisher ||= metadata.publisher;
   details.publication_date ||= metadata.publication_date;
   details.isbn = metadata.isbn;
@@ -427,7 +444,6 @@ async function enrichBook(details) {
   details.description = metadata.description;
   details.genre = metadata.genre;
   return details;
-}
 
 async function verifyWebhook(request, rawBody, secret) {
   const id = request.headers.get("svix-id") || "";
