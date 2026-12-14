@@ -155,7 +155,7 @@ function netGalleyMeta(html, expectedTitle = "") {
     const value = (tag.match(/\bcontent\s*=\s*["']([^"']*)["']/i) || [])[1] || "";
     if (key && value) meta[key.toLowerCase()] = decodeHtml(value);
   }
-  result.author = cleanText(meta.author || meta["article:author"], 120);
+  // Do not use site-wide author metadata; it may identify a reviewer or page owner.
   result.description = cleanText(meta["og:description"] || meta.description, 6000);
   if (/netgalley helps publishers and authors promote/i.test(result.description)) result.description = "";
   result.cover_url = validHttpUrl(meta["og:image"] || meta["twitter:image"]);
@@ -183,7 +183,7 @@ function netGalleyMeta(html, expectedTitle = "") {
 
   const book = extractJsonLd(html);
   if (book) {
-    result.author ||= firstString(book.author);
+    // Author is extracted later from the title-adjacent catalogue block only.
     result.publisher ||= firstString(book.publisher);
     result.publication_date ||= cleanText(book.datePublished || "", 60);
     result.cover_url ||= validHttpUrl(firstString(book.image));
