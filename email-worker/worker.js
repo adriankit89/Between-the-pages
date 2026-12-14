@@ -43,7 +43,7 @@ function parseApproval(email) {
   const authorMatch = text.match(/(?:^|\n)\s*author\s*:\s*([^\n]{2,100})/im);
   const publisherMatch = text.match(/(?:^|\n)\s*(?:publisher|published by)\s*:\s*([^\n]{2,100})/im);
   const dateMatch = text.match(/(?:^|\n)\s*(?:publication date|pub date|on sale date)\s*:\s*([^\n]{4,50})/im);
-  const linkMatch = (text + " " + String(email.html || "")).match(/https?:\/\/www\.netgalley\.com\/catalog\/book\/\d+[^\s"'<>]*/i);
+  const linkMatch = (text + " " + String(email.html || "")).match(/https?:\/\/www\.netgalley\.(?:com|co\.uk)\/catalog\/book\/\d+[^\s"'<>]*/i);
   const author = authorMatch ? authorMatch[1].replace(/\s*[|•].*$/, "").trim() : "";
   const publisher = publisherMatch ? publisherMatch[1].replace(/<[^>]*>/g, "").trim().slice(0, 120) : "";
   const publisherValue = publisherMatch ? publisherMatch[1].trim().slice(0, 120) : "";
@@ -257,7 +257,7 @@ async function fetchNetGalleyMetadata(bookUrl) {
   if (!bookUrl) return emptyMetadata();
   let parsed;
   try { parsed = new URL(bookUrl); } catch { return emptyMetadata(); }
-  if (parsed.protocol !== "https:" || parsed.hostname !== "www.netgalley.com" ||
+  if (parsed.protocol !== "https:" || !["www.netgalley.com", "www.netgalley.co.uk"].includes(parsed.hostname) ||
       !/^\/catalog\/book\/\d+\/?$/.test(parsed.pathname)) return emptyMetadata();
 
   try {
@@ -406,6 +406,7 @@ async function enrichBook(details) {
   // is the authority; if it cannot provide an author, leave it blank.
   const hasNetGalleyUrl = Boolean(details.netgalley_url);
   const google = await lookupGoogleBooks(details.title, netGalley.author || (hasNetGalleyUrl ? "" : details.author || metadata.author));
+  if (hasNetGalleyUrl) google.cover_url = "";
   mergeMetadata(metadata, google);
   if (hasNetGalleyUrl) metadata.author = netGalley.author || "";
 
@@ -413,6 +414,7 @@ async function enrichBook(details) {
     !metadata.isbn || !metadata.cover_url || !metadata.description || !metadata.genre;
   if (needsFallback) {
     const openLibrary = await lookupOpenLibrary(details.title, netGalley.author || (hasNetGalleyUrl ? "" : details.author || metadata.author));
+    if (hasNetGalleyUrl) openLibrary.cover_url = "";
     mergeMetadata(metadata, openLibrary);
   }
   if (hasNetGalleyUrl) metadata.author = netGalley.author || "";
