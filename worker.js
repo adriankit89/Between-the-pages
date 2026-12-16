@@ -213,6 +213,48 @@ export default {
       }
     }
 
+    // Private Year in Review preview. Read-only: this endpoint never writes,
+    // sends email, changes the backup, or creates a published annual report.
+    if (path === "/year-review/preview" && request.method === "GET") {
+      try {
+        const user = await authenticate();
+        if (!user) return respond({ error: "Unauthorised" }, 401);
+
+        const requestedYear = Number(url.searchParams.get("year") || "2026");
+        if (!Number.isInteger(requestedYear) || requestedYear < 2000 || requestedYear > 2100) {
+          return respond({ error: "Invalid review year" }, 400);
+        }
+
+        const objectKey = `${user.id}/library.json`;
+        const object = await env.BACKUP_BUCKET.get(objectKey);
+        if (!object) return respond({ error: "No cloud backup found" }, 404);
+
+        const backup = await object.json();
+        if (!backup || typeof backup !== "object" || Array.isArray(backup) ||
+            !Array.isArray(backup.books)) {
+          return respond({ error: "The cloud backup is not a recognised Between the Pages library" }, 422);
+        }
+
+        return new Response(JSON.stringify({
+          success: true,
+          previewOnly: true,
+          year: requestedYear,
+          generatedAt: new Date().toISOString(),
+          backupUploadedAt: object.uploaded ? object.uploaded.toISOString() : null,
+          backup
+        }), {
+          status: 200,
+          headers: {
+            ...corsHeaders(),
+            "Cache-Control": "private, no-store, max-age=0"
+          }
+        });
+      } catch (error) {
+        console.error("Year in Review preview read failed:", error);
+        return respond({ error: "Could not read the private cloud backup for preview" }, 500);
+      }
+    }
+
     return respond({ error: "Not found" }, 404);
   }
 };
