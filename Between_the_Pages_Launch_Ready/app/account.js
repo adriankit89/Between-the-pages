@@ -266,6 +266,9 @@
       '<h4 style="margin-top:18px">Your completed books</h4><div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px">'+(covers||'<p class="arc-help">No completed books found for this year.</p>')+'</div>'+
       '<div class="arc-actions" style="margin-top:16px"><button type="button" id="btpYearMakeImage" '+(x.books.length?'':'disabled')+'>Create share image</button><button type="button" class="secondary" id="btpYearDownload" disabled>Save image</button><button type="button" class="secondary" id="btpYearShare" disabled>Share to apps</button></div>'+
       '<div id="btpYearImagePreview" style="margin-top:12px"></div>'+
+      '<div class="arc-actions" style="margin-top:10px;flex-wrap:wrap">'+
+      ['Instagram','Facebook','WhatsApp','Threads','X','TikTok','Pinterest','LinkedIn','Bluesky','Telegram','Reddit'].map(p=>'<button type="button" class="secondary" data-btp-year-platform="'+p.toLowerCase()+'">'+p+'</button>').join('')+'</div>'+
+      '<p class="arc-help">Use Share to apps to send the actual image. Platform shortcuts open the relevant app/site with a reading-year caption; some platforms require you to attach the saved image yourself.</p>'+
       '<p class="arc-help">The image is created on this device. Share to apps opens the iPhone share sheet, including any compatible social apps installed on your phone.</p></div>';
   }
   async function createYearReviewImage() {
@@ -301,6 +304,28 @@
     $('btpYearImagePreview').innerHTML='<img src="'+yearReviewUrl+'" alt="Your '+x.year+' Year in Review share image" style="display:block;width:100%;max-width:520px;border-radius:14px;border:1px solid var(--line)">';
     $('btpYearDownload').disabled=false;$('btpYearShare').disabled=false;
   }
+  function openYearReviewPlatform(platform) {
+    if (!yearReviewPayload) return;
+    const x=yearReviewStats(yearReviewPayload);
+    const caption=encodeURIComponent('My '+x.year+' between the pages: '+x.books.length+' books finished and '+x.pages.toLocaleString()+' pages listed. 📚');
+    const site=encodeURIComponent(window.location.origin);
+    const urls={
+      whatsapp:'https://wa.me/?text='+caption,
+      facebook:'https://www.facebook.com/sharer/sharer.php?u='+site,
+      threads:'https://www.threads.net/intent/post?text='+caption,
+      x:'https://twitter.com/intent/tweet?text='+caption,
+      pinterest:'https://www.pinterest.com/pin/create/button/?url='+site+'&description='+caption,
+      linkedin:'https://www.linkedin.com/sharing/share-offsite/?url='+site,
+      bluesky:'https://bsky.app/intent/compose?text='+caption,
+      telegram:'https://t.me/share/url?url='+site+'&text='+caption,
+      reddit:'https://www.reddit.com/submit?url='+site+'&title='+caption,
+      instagram:'https://www.instagram.com/',
+      tiktok:'https://www.tiktok.com/'
+    };
+    if (platform==='instagram'||platform==='tiktok') downloadYearReviewImage();
+    if (urls[platform]) window.open(urls[platform], '_blank', 'noopener,noreferrer');
+  }
+
   async function makeYearReviewImage() {
     const b=$('btpYearMakeImage');if(b)b.disabled=true;
     try{await createYearReviewImage();}catch(e){alert(e.message||'Could not create image.');}
@@ -418,6 +443,8 @@
         btpYearDownload: downloadYearReviewImage, btpYearShare: shareYearReview
       };
       if (actions[id]) actions[id]();
+      const platform = event.target?.dataset?.btpYearPlatform;
+      if (platform) openYearReviewPlatform(platform);
     });
     document.addEventListener('change', (event) => {
       if (event.target?.id !== 'btpAutoBackupToggle') return;
