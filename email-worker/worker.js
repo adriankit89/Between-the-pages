@@ -444,6 +444,7 @@ async function enrichBook(details) {
   details.description = metadata.description;
   details.genre = metadata.genre;
   return details;
+}
 
 async function verifyWebhook(request, rawBody, secret) {
   const id = request.headers.get("svix-id") || "";
@@ -502,6 +503,106 @@ export default {
     if (request.method === "GET" && url.pathname === "/") {
       return json({ status: "ok", service: "Between the Pages email importer" });
     }
+
+    // Private Year in Review test email. The recipient is always the
+    // authenticated Supabase user's own email address; callers cannot choose it.
+    if (url.pathname === "/year-review/test-email" && request.method === "OPTIONS") {
+      const origin = request.headers.get("Origin") || "";
+      const allowed = origin === "https://between-the-pages-c26.pages.dev" ||
+        /^https:\/\/([a-z0-9-]+\.)*between-the-pages-c26\.pages\.dev$/.test(origin);
+      if (!allowed) return json({ error: "Origin not allowed" }, 403);
+      return new Response(null, { status: 204, headers: {
+        "Access-Control-Allow-Origin": origin,
+        "Access-Control-Allow-Methods": "POST, OPTIONS",
+        "Access-Control-Allow-Headers": "Authorization, Content-Type",
+        "Vary": "Origin"
+      }});
+    }
+    if (url.pathname === "/year-review/test-email" && request.method === "POST") {
+      const origin = request.headers.get("Origin") || "";
+      const allowed = origin === "https://between-the-pages-c26.pages.dev" ||
+        /^https:\/\/([a-z0-9-]+\.)*between-the-pages-c26\.pages\.dev$/.test(origin);
+      const cors = allowed ? {
+        "Access-Control-Allow-Origin": origin,
+        "Access-Control-Allow-Methods": "POST, OPTIONS",
+        "Access-Control-Allow-Headers": "Authorization, Content-Type",
+        "Vary": "Origin"
+      } : {};
+      const reply = (data, status = 200) => new Response(JSON.stringify(data), {
+        status, headers: { "content-type": "application/json; charset=utf-8", ...cors }
+      });
+      try {
+        if (!allowed) return reply({ error: "Origin not allowed" }, 403);
+        if (!env.RESEND_API_KEY || !env.SUPABASE_SERVICE_ROLE_KEY || !env.RESEND_FROM_EMAIL) {
+          return reply({ error: "Outbound email is not configured yet. Check RESEND_API_KEY, SUPABASE_SERVICE_ROLE_KEY and RESEND_FROM_EMAIL in the email Worker." }, 503);
+        }
+        const auth = request.headers.get("Authorization") || "";
+        if (!auth.startsWith("Bearer ")) return reply({ error: "Sign in required." }, 401);
+        const userResponse = await fetch(SUPABASE_URL + "/auth/v1/user", {
+          headers: { apikey: env.SUPABASE_SERVICE_ROLE_KEY, Authorization: auth }
+        });
+        if (!userResponse.ok) return reply({ error: "Your BTP sign-in has expired. Please sign in again." }, 401);
+        const user = await userResponse.json();
+        if (!user?.id || !user?.email || user.email_confirmed_at == null) {
+          return reply({ error: "A confirmed BTP account email is required." }, 403);
+        }
+        const length = Number(request.headers.get("Content-Length") || 0);
+        if (length > 4 * 1024 * 1024) return reply({ error: "Test email payload is too large." }, 413);
+        const body = await request.json();
+        const year = Number(body.year), books = Number(body.books), pages = Number(body.pages);
+        const average = body.average == null ? null : Number(body.average);
+        const fiveStars = Number(body.fiveStars);
+        const image = String(body.imageBase64 || "");
+        if (!Number.isInteger(year) || year < 2000 || year > 2100 ||
+            !Number.isInteger(books) || books < 0 || books > 1000 ||
+            !Number.isFinite(pages) || pages < 0 || pages > 1000000 ||
+            (average !== null && (!Number.isFinite(average) || average < 0 || average > 5)) ||
+            !Number.isInteger(fiveStars) || fiveStars < 0 || fiveStars > books ||
+            !/^[A-Za-z0-9+/]+={0,2}$/.test(image) || image.length > 3500000) {
+          return reply({ error: "The Year in Review preview data was not valid." }, 400);
+        }
+        const subject = "[TEST] Your " + year + " reading year, between the pages";
+        const html = `<!doctype html><html><body style="margin:0;background:#f6f1e9;font-family:Arial,sans-serif;color:#292923">
+          <div style="max-width:640px;margin:0 auto;padding:28px 18px">
+            <p style="font-size:12px;letter-spacing:2px;font-weight:bold;color:#476b59">BETWEEN THE PAGES · PRIVATE TEST</p>
+            <h1 style="font-family:Georgia,serif;font-size:32px">Your ${year} reading year</h1>
+            <p>12 months. Countless pages. Stories worth remembering.</p>
+            <img src="cid:btp-year-review" alt="Your ${year} Year in Review collage" style="display:block;width:100%;height:auto;border-radius:12px;margin:22px 0">
+            <div style="background:#fffdf8;padding:18px;border-radius:12px">
+              <p><strong>${books}</strong> books finished &nbsp; · &nbsp; <strong>${pages.toLocaleString("en-GB")}</strong> pages listed</p>
+              <p><strong>${average === null ? "—" : average.toFixed(1) + "★"}</strong> average rating &nbsp; · &nbsp; <strong>${fiveStars}</strong> five-star reads</p>
+            </div>
+            <p style="font-size:12px;color:#77766e;margin-top:24px">This is a private test email sent only to your signed-in BTP account. The annual reveal and mailing list remain disabled.</p>
+          </div></body></html>`;
+        const resendResponse = await fetch("https://api.resend.com/emails", {
+          method: "POST",
+          headers: { Authorization: "Bearer " + env.RESEND_API_KEY, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            from: env.RESEND_FROM_EMAIL,
+            to: [user.email],
+            subject,
+            html,
+            text: "PRIVATE TEST — Your " + year + " reading year: " + books + " books finished, " + pages + " pages listed, " + (average === null ? "no average rating" : average.toFixed(1) + " average rating") + ", " + fiveStars + " five-star reads.",
+            attachments: [{
+              filename: "between-the-pages-" + year + "-year-in-review.png",
+              content: image,
+              content_type: "image/png",
+              content_id: "btp-year-review"
+            }]
+          })
+        });
+        const resendResult = await resendResponse.json().catch(() => ({}));
+        if (!resendResponse.ok) {
+          console.error("Resend test send failed:", resendResponse.status, JSON.stringify(resendResult).slice(0, 1000));
+          return reply({ error: "Resend could not send the test email. Check the sender domain and Resend account settings." }, 502);
+        }
+        return reply({ success: true, id: resendResult.id || null, recipient: user.email });
+      } catch (error) {
+        console.error("Year Review test email failed:", error?.message || error);
+        return reply({ error: "The private test email could not be sent." }, 500);
+      }
+    }
+
     if (request.method !== "POST" || url.pathname !== "/") return json({ error: "Not found" }, 404);
     try {
       const requiredSettings = ["RESEND_API_KEY", "SUPABASE_SERVICE_ROLE_KEY", "RESEND_WEBHOOK_SECRET"];
