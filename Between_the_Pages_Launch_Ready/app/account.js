@@ -268,24 +268,25 @@
       '<div class="arc-actions" style="margin-top:16px"><button type="button" id="btpYearMakeImage" '+(x.books.length?'':'disabled')+'>Create share image</button><button type="button" class="secondary" id="btpYearDownload" disabled>Save image</button><button type="button" class="secondary" id="btpYearShare" disabled>Share to apps</button><button type="button" class="secondary" id="btpYearTestEmail" disabled>Email me a test</button></div>'+
       '<div id="btpYearImagePreview" style="margin-top:12px"></div>'+
       '<div class="arc-actions" style="margin-top:10px;flex-wrap:wrap">'+
-      ['Instagram','Facebook','WhatsApp','Threads','X','TikTok','Pinterest','LinkedIn','Bluesky','Telegram','Reddit'].map(p=>'<button type="button" class="secondary" data-btp-year-platform="'+p.toLowerCase()+'">'+p+'</button>').join('')+'</div>'+
+      ['Instagram','Facebook','Messenger','WhatsApp','Threads','X','TikTok','Snapchat','Pinterest','LinkedIn','Bluesky','Mastodon','Tumblr','Telegram','Reddit','Discord','Signal'].map(p=>'<button type="button" class="secondary" data-btp-year-platform="'+p.toLowerCase()+'">'+p+'</button>').join('')+'</div>'+
       '<p class="arc-help">Use Share to apps to send the actual image. Platform shortcuts open the relevant app/site with a reading-year caption; some platforms require you to attach the saved image yourself.</p>'+
       '<p class="arc-help">The image is created on this device. Share to apps opens the iPhone share sheet, including any compatible social apps installed on your phone.</p></div>';
   }
   async function createYearReviewImage() {
     if (!yearReviewPayload) throw new Error('Load your preview first.');
     const x = yearReviewStats(yearReviewPayload), c = document.createElement('canvas');
-    c.width=1200;c.height=1600;const g=c.getContext('2d');
-    g.fillStyle='#f6f1e9';g.fillRect(0,0,1200,1600);
+    const books=x.books, columns=4, cw=240, ch=250, gap=18, rowStep=300, gridTop=650;
+    const rows=Math.ceil(books.length/columns), footerY=gridTop+rows*rowStep+35;
+    c.width=1200;c.height=Math.max(1600,footerY+80);const g=c.getContext('2d');
+    g.fillStyle='#f6f1e9';g.fillRect(0,0,c.width,c.height);
     g.fillStyle='#292923';g.font='600 28px Georgia';g.fillText('BETWEEN THE PAGES',76,85);
     g.fillStyle='#476b59';g.font='700 76px Georgia';g.fillText(x.year,76,180);
     g.fillStyle='#77766e';g.font='28px Arial';g.fillText('A year of stories worth remembering',76,230);
     const stats=[[String(x.books.length),'BOOKS FINISHED'],[x.pages.toLocaleString(),'PAGES LISTED'],[x.average===null?'—':x.average.toFixed(1)+'★','AVERAGE RATING'],[String(x.authors),'AUTHORS']];
     stats.forEach((v,i)=>{const xx=76+(i%2)*530,yy=280+Math.floor(i/2)*140;g.fillStyle='#fffdf8';g.fillRect(xx,yy,490,110);g.fillStyle='#292923';g.font='700 48px Georgia';g.fillText(v[0],xx+22,yy+55);g.fillStyle='#77766e';g.font='18px Arial';g.fillText(v[1],xx+22,yy+85);});
     g.fillStyle='#292923';g.font='600 30px Georgia';g.fillText('THE BOOKS THAT MADE THE YEAR',76,610);
-    const books=x.books.slice(0,12), cw=240,ch=250,gap=18;
     for(let i=0;i<books.length;i++){
-      const b=books[i],xx=76+(i%4)*(cw+gap),yy=650+Math.floor(i/4)*(ch+25);
+      const b=books[i],xx=76+(i%columns)*(cw+gap),yy=gridTop+Math.floor(i/columns)*rowStep;
       g.fillStyle='#fffdf8';g.fillRect(xx,yy,cw,ch);
       const src=yearReviewPayload.backup.coverCache?.[b.id]||b.coverUrl||b.cover||b.cover_url||'';
       if(/^https:\/\/[^"'<> ]+$/i.test(String(src))){
@@ -298,7 +299,7 @@
       if(line)lines.push(line);lines.slice(0,5).forEach((v,n)=>g.fillText(v,xx+22,yy+130+n*30));
       g.fillStyle='#77766e';g.font='16px Arial';g.fillText(String(b.author||'').slice(0,28),xx+22,yy+285);
     }
-    g.fillStyle='#476b59';g.font='600 22px Georgia';g.fillText('Stories stay with us.',76,1530);
+    g.fillStyle='#476b59';g.font='600 22px Georgia';g.fillText('Stories stay with us.',76,footerY);
     yearReviewBlob=await new Promise(resolve=>c.toBlob(resolve,'image/png'));
     if(!yearReviewBlob)throw new Error('Could not create the share image.');
     yearReviewUrl=URL.createObjectURL(yearReviewBlob);
@@ -322,7 +323,13 @@
       telegram:'https://t.me/share/url?url='+site+'&text='+caption,
       reddit:'https://www.reddit.com/submit?url='+site+'&title='+caption,
       instagram:'https://www.instagram.com/',
-      tiktok:'https://www.tiktok.com/'
+      tiktok:'https://www.tiktok.com/',
+      snapchat:'https://www.snapchat.com/',
+      messenger:'https://www.messenger.com/',
+      mastodon:'https://mastodon.social/share?text='+caption,
+      tumblr:'https://www.tumblr.com/widgets/share/tool?canonicalUrl='+site+'&caption='+caption,
+      discord:'https://discord.com/channels/@me',
+      signal:'https://signal.me/'
     };
     if (platform==='instagram'||platform==='tiktok') downloadYearReviewImage();
     if (urls[platform]) window.open(urls[platform], '_blank', 'noopener,noreferrer');
