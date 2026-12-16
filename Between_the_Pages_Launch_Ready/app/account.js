@@ -380,7 +380,7 @@
           'Content-Type': 'application/json'
         },
         body: JSON.stringify({
-          year: Number(stats.year),
+          year: Number(yearReviewPayload.year || 2026),
           books: stats.books.length,
           pages: stats.pages,
           average: stats.average,
