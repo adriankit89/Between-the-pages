@@ -5,6 +5,7 @@
   const SUPABASE_URL = 'https://vhuzxjzijliwfogvjacc.supabase.co';
   const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_mOfPT8PmG4ep444ikNUkKQ_DJLfX2TS';
   const BACKUP_URL = 'https://between-the-pages.akitajewski.workers.dev/backup';
+  const EMAIL_URL = 'https://between-the-pages-email.akitajewski.workers.dev';
   let client = null;
   let authUser = null;
   let authReady = false;
@@ -264,7 +265,7 @@
       [[''+x.books.length,'Books finished'],[x.pages.toLocaleString(),'Pages listed'],[x.average===null?'—':x.average.toFixed(1)+'★','Average rating'],[''+x.authors,'Authors']].map(v=>'<div class="arc-panel" style="margin:0;padding:13px"><strong style="font-size:25px">'+v[0]+'</strong><div class="arc-help">'+v[1]+'</div></div>').join('')+'</div>'+
       '<p class="arc-help">'+x.fiveStars+' five-star reads · Page total includes only recorded page counts.</p><h4>Month by month</h4>'+monthRows+
       '<h4 style="margin-top:18px">Your completed books</h4><div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px">'+(covers||'<p class="arc-help">No completed books found for this year.</p>')+'</div>'+
-      '<div class="arc-actions" style="margin-top:16px"><button type="button" id="btpYearMakeImage" '+(x.books.length?'':'disabled')+'>Create share image</button><button type="button" class="secondary" id="btpYearDownload" disabled>Save image</button><button type="button" class="secondary" id="btpYearShare" disabled>Share to apps</button></div>'+
+      '<div class="arc-actions" style="margin-top:16px"><button type="button" id="btpYearMakeImage" '+(x.books.length?'':'disabled')+'>Create share image</button><button type="button" class="secondary" id="btpYearDownload" disabled>Save image</button><button type="button" class="secondary" id="btpYearShare" disabled>Share to apps</button><button type="button" class="secondary" id="btpYearTestEmail" disabled>Email me a test</button></div>'+
       '<div id="btpYearImagePreview" style="margin-top:12px"></div>'+
       '<div class="arc-actions" style="margin-top:10px;flex-wrap:wrap">'+
       ['Instagram','Facebook','WhatsApp','Threads','X','TikTok','Pinterest','LinkedIn','Bluesky','Telegram','Reddit'].map(p=>'<button type="button" class="secondary" data-btp-year-platform="'+p.toLowerCase()+'">'+p+'</button>').join('')+'</div>'+
@@ -275,7 +276,7 @@
     if (!yearReviewPayload) throw new Error('Load your preview first.');
     const x = yearReviewStats(yearReviewPayload), c = document.createElement('canvas');
     c.width=1200;c.height=1600;const g=c.getContext('2d');
-    g.fillStyle='#f6f1e9';g.fillRect(0,0,1200,1500);
+    g.fillStyle='#f6f1e9';g.fillRect(0,0,1200,1600);
     g.fillStyle='#292923';g.font='600 28px Georgia';g.fillText('BETWEEN THE PAGES',76,85);
     g.fillStyle='#476b59';g.font='700 76px Georgia';g.fillText(x.year,76,180);
     g.fillStyle='#77766e';g.font='28px Arial';g.fillText('A year of stories worth remembering',76,230);
@@ -302,7 +303,7 @@
     if(!yearReviewBlob)throw new Error('Could not create the share image.');
     yearReviewUrl=URL.createObjectURL(yearReviewBlob);
     $('btpYearImagePreview').innerHTML='<img src="'+yearReviewUrl+'" alt="Your '+x.year+' Year in Review share image" style="display:block;width:100%;max-width:520px;border-radius:14px;border:1px solid var(--line)">';
-    $('btpYearDownload').disabled=false;$('btpYearShare').disabled=false;
+    $('btpYearDownload').disabled=false;$('btpYearShare').disabled=false;$('btpYearTestEmail').disabled=false;
   }
   function openYearReviewPlatform(platform) {
     if (!yearReviewPayload) return;
@@ -344,6 +345,53 @@
     }else if(navigator.share){await navigator.share({title:'My Year in Review',text:'My year between the pages 📚'});}
     else{throw new Error('Share is not supported here. Save the image and share it from Photos.');}
   }
+
+  async function sendYearReviewTestEmail() {
+    if (!yearReviewPayload || !yearReviewBlob) {
+      alert('Create the share image first.');
+      return;
+    }
+    if (!confirm('Send a private TEST email with this preview image to the email address on your signed-in BTP account? No one else will receive it.')) return;
+    const button = $('btpYearTestEmail'), status = $('btpYearReviewStatus');
+    if (button) button.disabled = true;
+    if (status) status.textContent = 'Preparing your private test email…';
+    try {
+      const current = await session();
+      if (!current?.access_token) throw new Error('Please sign in again before sending the test email.');
+      if (yearReviewBlob.size > 2.5 * 1024 * 1024) throw new Error('The share image is too large to embed in this test email. Save and share it from the app instead.');
+      const bytes = new Uint8Array(await yearReviewBlob.arrayBuffer());
+      let binary = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) {
+        binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      }
+      const imageBase64 = btoa(binary);
+      const stats = yearReviewStats(yearReviewPayload);
+      const response = await fetch(EMAIL_URL + '/year-review/test-email', {
+        method: 'POST',
+        headers: {
+          'Authorization': 'Bearer ' + current.access_token,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          year: Number(stats.year),
+          books: stats.books.length,
+          pages: stats.pages,
+          average: stats.average,
+          fiveStars: stats.fiveStars,
+          imageBase64
+        })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'The test email could not be sent (' + response.status + ').');
+      if (status) status.textContent = 'Private test email sent to your signed-in account address. Resend ID: ' + (result.id || 'accepted') + '.';
+    } catch (error) {
+      if (status) status.textContent = error.message || 'Could not send the test email.';
+      alert(error.message || 'Could not send the test email.');
+    } finally {
+      if (button) button.disabled = false;
+    }
+  }
+
   async function loadYearReviewPreview() {
     const status=$('btpYearReviewStatus'),button=$('btpYearReviewLoad');
     if(!authUser){if(status)status.textContent='Sign in to your BTP account first.';return;}
@@ -441,7 +489,8 @@
         btpShowSignIn: () => { authMode = 'signin'; renderAuthMode(); message(''); },
         btpSignOut: signOut, btpCloudBackup: backupDevice, btpCloudRestore: restoreCloud,
         btpYearReviewLoad: loadYearReviewPreview, btpYearMakeImage: makeYearReviewImage,
-        btpYearDownload: downloadYearReviewImage, btpYearShare: shareYearReview
+        btpYearDownload: downloadYearReviewImage, btpYearShare: shareYearReview,
+        btpYearTestEmail: sendYearReviewTestEmail
       };
       if (actions[id]) actions[id]();
       const platform = event.target?.dataset?.btpYearPlatform;
