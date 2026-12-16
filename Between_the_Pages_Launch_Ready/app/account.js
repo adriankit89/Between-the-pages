@@ -395,7 +395,7 @@
     }
     const current = await session();
     if (!current?.access_token) throw new Error('Your session has expired. Please sign in again.');
-    const response = await fetch(BACKUP_URL.replace(/\\/backup$/, '/year-review/preview') +
+    const response = await fetch(BACKUP_URL.slice(0, BACKUP_URL.lastIndexOf('/')) + '/year-review/preview' +
       '?year=' + encodeURIComponent(requestedYear), {
       method: 'GET',
       headers: { Authorization: 'Bearer ' + current.access_token },
