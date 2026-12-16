@@ -533,21 +533,19 @@
     if (!Number.isInteger(requestedYear) || requestedYear < 2000 || requestedYear > 2100) {
       throw new Error('Choose a valid review year.');
     }
-    const current = await session();
-    if (!current?.access_token) throw new Error('Your session has expired. Please sign in again.');
-    const response = await fetch(BACKUP_URL.slice(0, BACKUP_URL.lastIndexOf('/')) + '/year-review/preview' +
-      '?year=' + encodeURIComponent(requestedYear), {
-      method: 'GET',
-      headers: { Authorization: 'Bearer ' + current.access_token },
-      cache: 'no-store'
-    });
-    let result = {};
-    try { result = await response.json(); } catch (_) {}
-    if (!response.ok) throw new Error(result.error || 'Could not load your private cloud backup preview.');
-    if (result.previewOnly !== true || !Array.isArray(result.backup?.books)) {
-      throw new Error('The Year in Review preview response was not recognised.');
+    // Reuse the existing authenticated, read-only GET /backup endpoint.
+    // This reads the private R2 object; it never restores or modifies local data.
+    const result = await cloudRequest('GET');
+    if (!result.backup || !Array.isArray(result.backup.books)) {
+      throw new Error('The cloud backup does not look like a valid Between the Pages library.');
     }
-    return result;
+    return {
+      success: true,
+      previewOnly: true,
+      year: requestedYear,
+      generatedAt: new Date().toISOString(),
+      backup: result.backup
+    };
   }
 
   async function listPendingArcImports() {
