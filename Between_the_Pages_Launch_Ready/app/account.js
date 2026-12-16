@@ -224,6 +224,109 @@
       message('Cloud backup restored (' + count + ' saved record' + (count === 1 ? '' : 's') + '). Your library is now saved on this device.');
     } catch (error) { message(error.message, true); }
   }
+
+  let yearReviewPayload = null, yearReviewBlob = null, yearReviewUrl = null;
+  function yearReviewStats(payload) {
+    const year = String(payload.year || 2026);
+    const books = (payload.backup.books || []).filter(b => {
+      if (b.status !== 'read') return false;
+      const date = String(b.dateRead || '');
+      const y = /^\d{4}$/.test(String(b.readYear || '')) ? String(b.readYear) : date.slice(0, 4);
+      return y === year;
+    }).sort((a,b) => String(a.dateRead || '').localeCompare(String(b.dateRead || '')));
+    const rated = books.filter(b => Number(b.rating) > 0);
+    const authors = new Set(books.map(b => String(b.author || '').trim()).filter(Boolean));
+    const pages = books.reduce((n,b) => n + (Number(b.pages) > 0 ? Number(b.pages) : 0), 0);
+    const average = rated.length ? rated.reduce((n,b) => n + Number(b.rating), 0) / rated.length : null;
+    const months = Array(12).fill(0);
+    books.forEach(b => { const m = Number(String(b.dateRead || '').slice(5,7)); if (m >= 1 && m <= 12) months[m-1]++; });
+    return {year,books,rated,authors:authors.size,pages,average,fiveStars:rated.filter(b=>Number(b.rating)>=5).length,months};
+  }
+  function renderYearReview(payload) {
+    yearReviewPayload = payload;
+    yearReviewBlob = null;
+    if (yearReviewUrl) URL.revokeObjectURL(yearReviewUrl);
+    yearReviewUrl = null;
+    const x = yearReviewStats(payload), host = $('btpYearReviewResult');
+    if (!host) return;
+    const monthNames = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    const peak = Math.max(0,...x.months);
+    const monthRows = x.months.map((n,i) => '<div style="display:flex;gap:8px;align-items:center;margin:5px 0"><span style="width:30px;font-size:12px">'+monthNames[i]+'</span><span style="flex:1;background:var(--line);height:8px;border-radius:8px;overflow:hidden"><i style="display:block;background:var(--green);height:8px;width:'+(peak?Math.round(n/peak*100):0)+'%"></i></span><b>'+n+'</b></div>').join('');
+    const covers = x.books.map(b => {
+      const src = payload.backup.coverCache?.[b.id] || b.coverUrl || b.cover || b.cover_url || '';
+      return '<div style="aspect-ratio:2/3;background:var(--rose);border-radius:7px;overflow:hidden;display:flex;align-items:center;justify-content:center;text-align:center;font:600 12px Georgia;padding:5px">'+
+        (/^https:\/\/[^"'<> ]+$/i.test(String(src)) ? '<img src="'+safeText(src)+'" alt="'+safeText(b.title||'Book')+'" style="width:100%;height:100%;object-fit:cover">' : safeText(b.title||'Book'))+'</div>';
+    }).join('');
+    host.innerHTML = '<div style="border-top:1px solid var(--line);margin-top:18px;padding-top:16px">'+
+      '<span class="arc-eyebrow">PRIVATE TEST · NOT PUBLISHED</span><h3>Your '+x.year+' between the pages</h3>'+
+      '<p class="arc-help">Read-only preview from your private cloud backup. Only books marked Finished and dated in '+x.year+' are included. Nothing has been sent or shared.</p>'+
+      '<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:14px 0">'+
+      [[''+x.books.length,'Books finished'],[x.pages.toLocaleString(),'Pages listed'],[x.average===null?'—':x.average.toFixed(1)+'★','Average rating'],[''+x.authors,'Authors']].map(v=>'<div class="arc-panel" style="margin:0;padding:13px"><strong style="font-size:25px">'+v[0]+'</strong><div class="arc-help">'+v[1]+'</div></div>').join('')+'</div>'+
+      '<p class="arc-help">'+x.fiveStars+' five-star reads · Page total includes only recorded page counts.</p><h4>Month by month</h4>'+monthRows+
+      '<h4 style="margin-top:18px">Your completed books</h4><div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px">'+(covers||'<p class="arc-help">No completed books found for this year.</p>')+'</div>'+
+      '<div class="arc-actions" style="margin-top:16px"><button type="button" id="btpYearMakeImage" '+(x.books.length?'':'disabled')+'>Create share image</button><button type="button" class="secondary" id="btpYearDownload" disabled>Save image</button><button type="button" class="secondary" id="btpYearShare" disabled>Share to apps</button></div>'+
+      '<div id="btpYearImagePreview" style="margin-top:12px"></div>'+
+      '<p class="arc-help">The image is created on this device. Share to apps opens the iPhone share sheet, including any compatible social apps installed on your phone.</p></div>';
+  }
+  async function createYearReviewImage() {
+    if (!yearReviewPayload) throw new Error('Load your preview first.');
+    const x = yearReviewStats(yearReviewPayload), c = document.createElement('canvas');
+    c.width=1200;c.height=1500;const g=c.getContext('2d');
+    g.fillStyle='#f6f1e9';g.fillRect(0,0,1200,1500);
+    g.fillStyle='#292923';g.font='600 28px Georgia';g.fillText('BETWEEN THE PAGES',76,85);
+    g.fillStyle='#476b59';g.font='700 76px Georgia';g.fillText(x.year,76,180);
+    g.fillStyle='#77766e';g.font='28px Arial';g.fillText('A year of stories worth remembering',76,230);
+    const stats=[[String(x.books.length),'BOOKS FINISHED'],[x.pages.toLocaleString(),'PAGES LISTED'],[x.average===null?'—':x.average.toFixed(1)+'★','AVERAGE RATING'],[String(x.authors),'AUTHORS']];
+    stats.forEach((v,i)=>{const xx=76+(i%2)*530,yy=280+Math.floor(i/2)*140;g.fillStyle='#fffdf8';g.fillRect(xx,yy,490,110);g.fillStyle='#292923';g.font='700 48px Georgia';g.fillText(v[0],xx+22,yy+55);g.fillStyle='#77766e';g.font='18px Arial';g.fillText(v[1],xx+22,yy+85);});
+    g.fillStyle='#292923';g.font='600 30px Georgia';g.fillText('THE BOOKS THAT MADE THE YEAR',76,610);
+    const books=x.books.slice(0,12), cw=240,ch=330,gap=18;
+    for(let i=0;i<books.length;i++){
+      const b=books[i],xx=76+(i%4)*(cw+gap),yy=650+Math.floor(i/4)*(ch+25);
+      g.fillStyle='#fffdf8';g.fillRect(xx,yy,cw,ch);
+      const src=yearReviewPayload.backup.coverCache?.[b.id]||b.coverUrl||b.cover||b.cover_url||'';
+      if(/^https:\/\/[^"'<> ]+$/i.test(String(src))){
+        try{const im=new Image();im.crossOrigin='anonymous';await new Promise((ok,no)=>{im.onload=ok;im.onerror=no;im.src=src;});const scale=Math.max(cw/im.width,ch/im.height),w=im.width*scale,h=im.height*scale;g.drawImage(im,xx+(cw-w)/2,yy+(ch-h)/2,w,h);continue;}catch(_){}
+      }
+      g.fillStyle=['#e5eee7','#f2e5df','#eee5d5'][i%3];g.fillRect(xx+5,yy+5,cw-10,ch-10);
+      g.fillStyle='#292923';g.font='600 22px Georgia';
+      const words=String(b.title||'Book').split(/\s+/);let line='',lines=[];
+      words.forEach(w=>{const next=line?line+' '+w:w;if(g.measureText(next).width>190&&line){lines.push(line);line=w;}else line=next;});
+      if(line)lines.push(line);lines.slice(0,5).forEach((v,n)=>g.fillText(v,xx+22,yy+130+n*30));
+      g.fillStyle='#77766e';g.font='16px Arial';g.fillText(String(b.author||'').slice(0,28),xx+22,yy+285);
+    }
+    g.fillStyle='#476b59';g.font='600 22px Georgia';g.fillText('Stories stay with us.',76,1440);
+    yearReviewBlob=await new Promise(resolve=>c.toBlob(resolve,'image/png'));
+    if(!yearReviewBlob)throw new Error('Could not create the share image.');
+    yearReviewUrl=URL.createObjectURL(yearReviewBlob);
+    $('btpYearImagePreview').innerHTML='<img src="'+yearReviewUrl+'" alt="Your '+x.year+' Year in Review share image" style="display:block;width:100%;max-width:520px;border-radius:14px;border:1px solid var(--line)">';
+    $('btpYearDownload').disabled=false;$('btpYearShare').disabled=false;
+  }
+  async function makeYearReviewImage() {
+    const b=$('btpYearMakeImage');if(b)b.disabled=true;
+    try{await createYearReviewImage();}catch(e){alert(e.message||'Could not create image.');}
+    finally{if(b)b.disabled=false;}
+  }
+  function downloadYearReviewImage() {
+    if(!yearReviewUrl||!yearReviewPayload)return;
+    const a=document.createElement('a');a.href=yearReviewUrl;a.download='between-the-pages-'+yearReviewPayload.year+'-year-in-review.png';a.click();
+  }
+  async function shareYearReview() {
+    if(!yearReviewBlob)return;
+    const file=new File([yearReviewBlob],'between-the-pages-'+yearReviewPayload.year+'-year-in-review.png',{type:'image/png'});
+    if(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){
+      await navigator.share({files:[file],title:'My Year in Review',text:'My year between the pages 📚'});
+    }else if(navigator.share){await navigator.share({title:'My Year in Review',text:'My year between the pages 📚'});}
+    else{throw new Error('Share is not supported here. Save the image and share it from Photos.');}
+  }
+  async function loadYearReviewPreview() {
+    const status=$('btpYearReviewStatus'),button=$('btpYearReviewLoad');
+    if(!authUser){if(status)status.textContent='Sign in to your BTP account first.';return;}
+    if(button)button.disabled=true;if(status)status.textContent='Securely reading your latest cloud backup…';
+    try{const payload=await getYearReviewPreview(2026);renderYearReview(payload);if(status)status.textContent='Preview loaded from your private cloud backup. Generated '+new Date(payload.generatedAt).toLocaleString()+'.';}
+    catch(e){if(status)status.textContent=e.message||'Could not load the preview.';}
+    finally{if(button)button.disabled=false;}
+  }
+
   function panelMarkup() {
     return `
       <section class="arc-panel" id="btpAccountPanel">
@@ -260,6 +363,13 @@
         </div>
         <div class="arc-actions"><button type="button" class="secondary" id="btpSignOut" hidden>Sign out</button></div>
         <p id="btpAuthMessage" class="arc-help" role="status" aria-live="polite"></p>
+      </section>
+      <section class="arc-panel" id="btpYearReviewPanel">
+        <h3>2026 Year in Review · Private test</h3>
+        <p>Preview your year using the latest cloud backup. This read-only test sends no email and publishes nothing.</p>
+        <button type="button" id="btpYearReviewLoad">Load my 2026 preview</button>
+        <p class="arc-help" id="btpYearReviewStatus" role="status" aria-live="polite">Your backup is only read after you press the button.</p>
+        <div id="btpYearReviewResult"></div>
       </section>`;
   }
   function installPanel() {
@@ -303,7 +413,9 @@
         btpSignIn: signIn, btpSignUp: signUp, btpForgot: forgotPassword,
         btpShowCreate: () => { authMode = 'create'; renderAuthMode(); message('Create your account with a password of at least 12 characters.'); },
         btpShowSignIn: () => { authMode = 'signin'; renderAuthMode(); message(''); },
-        btpSignOut: signOut, btpCloudBackup: backupDevice, btpCloudRestore: restoreCloud
+        btpSignOut: signOut, btpCloudBackup: backupDevice, btpCloudRestore: restoreCloud,
+        btpYearReviewLoad: loadYearReviewPreview, btpYearMakeImage: makeYearReviewImage,
+        btpYearDownload: downloadYearReviewImage, btpYearShare: shareYearReview
       };
       if (actions[id]) actions[id]();
     });
