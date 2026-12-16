@@ -274,7 +274,7 @@
   async function createYearReviewImage() {
     if (!yearReviewPayload) throw new Error('Load your preview first.');
     const x = yearReviewStats(yearReviewPayload), c = document.createElement('canvas');
-    c.width=1200;c.height=1500;const g=c.getContext('2d');
+    c.width=1200;c.height=1600;const g=c.getContext('2d');
     g.fillStyle='#f6f1e9';g.fillRect(0,0,1200,1500);
     g.fillStyle='#292923';g.font='600 28px Georgia';g.fillText('BETWEEN THE PAGES',76,85);
     g.fillStyle='#476b59';g.font='700 76px Georgia';g.fillText(x.year,76,180);
@@ -282,7 +282,7 @@
     const stats=[[String(x.books.length),'BOOKS FINISHED'],[x.pages.toLocaleString(),'PAGES LISTED'],[x.average===null?'—':x.average.toFixed(1)+'★','AVERAGE RATING'],[String(x.authors),'AUTHORS']];
     stats.forEach((v,i)=>{const xx=76+(i%2)*530,yy=280+Math.floor(i/2)*140;g.fillStyle='#fffdf8';g.fillRect(xx,yy,490,110);g.fillStyle='#292923';g.font='700 48px Georgia';g.fillText(v[0],xx+22,yy+55);g.fillStyle='#77766e';g.font='18px Arial';g.fillText(v[1],xx+22,yy+85);});
     g.fillStyle='#292923';g.font='600 30px Georgia';g.fillText('THE BOOKS THAT MADE THE YEAR',76,610);
-    const books=x.books.slice(0,12), cw=240,ch=330,gap=18;
+    const books=x.books.slice(0,12), cw=240,ch=250,gap=18;
     for(let i=0;i<books.length;i++){
       const b=books[i],xx=76+(i%4)*(cw+gap),yy=650+Math.floor(i/4)*(ch+25);
       g.fillStyle='#fffdf8';g.fillRect(xx,yy,cw,ch);
@@ -297,7 +297,7 @@
       if(line)lines.push(line);lines.slice(0,5).forEach((v,n)=>g.fillText(v,xx+22,yy+130+n*30));
       g.fillStyle='#77766e';g.font='16px Arial';g.fillText(String(b.author||'').slice(0,28),xx+22,yy+285);
     }
-    g.fillStyle='#476b59';g.font='600 22px Georgia';g.fillText('Stories stay with us.',76,1440);
+    g.fillStyle='#476b59';g.font='600 22px Georgia';g.fillText('Stories stay with us.',76,1530);
     yearReviewBlob=await new Promise(resolve=>c.toBlob(resolve,'image/png'));
     if(!yearReviewBlob)throw new Error('Could not create the share image.');
     yearReviewUrl=URL.createObjectURL(yearReviewBlob);
@@ -306,6 +306,7 @@
   }
   function openYearReviewPlatform(platform) {
     if (!yearReviewPayload) return;
+    if (!yearReviewUrl) { alert('Create your share image first.'); return; }
     const x=yearReviewStats(yearReviewPayload);
     const caption=encodeURIComponent('My '+x.year+' between the pages: '+x.books.length+' books finished and '+x.pages.toLocaleString()+' pages listed. 📚');
     const site=encodeURIComponent(window.location.origin);
