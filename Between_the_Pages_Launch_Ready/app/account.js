@@ -387,6 +387,29 @@
     show();
   }
 
+  async function getYearReviewPreview(year = 2026) {
+    if (!authUser || !client) throw new Error('Sign in to create your private Year in Review preview.');
+    const requestedYear = Number(year);
+    if (!Number.isInteger(requestedYear) || requestedYear < 2000 || requestedYear > 2100) {
+      throw new Error('Choose a valid review year.');
+    }
+    const current = await session();
+    if (!current?.access_token) throw new Error('Your session has expired. Please sign in again.');
+    const response = await fetch(BACKUP_URL.replace(/\\/backup$/, '/year-review/preview') +
+      '?year=' + encodeURIComponent(requestedYear), {
+      method: 'GET',
+      headers: { Authorization: 'Bearer ' + current.access_token },
+      cache: 'no-store'
+    });
+    let result = {};
+    try { result = await response.json(); } catch (_) {}
+    if (!response.ok) throw new Error(result.error || 'Could not load your private cloud backup preview.');
+    if (result.previewOnly !== true || !Array.isArray(result.backup?.books)) {
+      throw new Error('The Year in Review preview response was not recognised.');
+    }
+    return result;
+  }
+
   async function listPendingArcImports() {
     if (!authUser || !client) throw new Error('Sign in to view your pending ARC imports.');
     const { data, error } = await client.from('pending_arc_imports')
@@ -419,6 +442,7 @@
     window.addEventListener('online', () => { if (queuedSnapshot && autoBackupEnabled) { retryCount = 0; clearTimeout(uploadTimer); uploadTimer = setTimeout(runAutomaticBackup, 1000); } });
     window.BTPAccount = {
       isSignedIn: () => !!authUser,
+      getYearReviewPreview,
       listPendingArcImports,
       updatePendingArcImport
     };
