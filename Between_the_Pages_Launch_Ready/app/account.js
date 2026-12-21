@@ -258,7 +258,7 @@
         (/^https:\/\/[^"'<> ]+$/i.test(String(src)) ? '<img src="'+safeText(src)+'" alt="'+safeText(b.title||'Book')+'" style="width:100%;height:100%;object-fit:cover">' : safeText(b.title||'Book'))+'</div>';
     }).join('');
     host.innerHTML = '<div style="border-top:1px solid var(--line);margin-top:18px;padding-top:16px">'+
-      '<span class="arc-eyebrow">PRIVATE TEST · NOT PUBLISHED</span><h3>Your '+x.year+' between the pages</h3>'+
+      '<span class="arc-eyebrow">PRIVATE · NOT SHARED</span><h3>Your '+x.year+' between the pages</h3>'+
       '<p class="arc-help">Read-only preview from your private cloud backup. Only books marked Finished and dated in '+x.year+' are included. Nothing has been sent or shared.</p>'+
       '<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:14px 0">'+
       [[''+x.books.length,'Books finished'],[x.pages.toLocaleString(),'Pages listed'],[x.average===null?'—':x.average.toFixed(1)+'★','Average rating'],[''+x.authors,'Authors']].map(v=>'<div class="arc-panel" style="margin:0;padding:13px"><strong style="font-size:25px">'+v[0]+'</strong><div class="arc-help">'+v[1]+'</div></div>').join('')+'</div>'+
