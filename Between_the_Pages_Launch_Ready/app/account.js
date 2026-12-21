@@ -5,7 +5,6 @@
   const SUPABASE_URL = 'https://vhuzxjzijliwfogvjacc.supabase.co';
   const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_mOfPT8PmG4ep444ikNUkKQ_DJLfX2TS';
   const BACKUP_URL = 'https://between-the-pages.akitajewski.workers.dev/backup';
-  const EMAIL_URL = 'https://between-the-pages-email.akitajewski.workers.dev';
   let client = null;
   let authUser = null;
   let authReady = false;
@@ -265,7 +264,7 @@
       [[''+x.books.length,'Books finished'],[x.pages.toLocaleString(),'Pages listed'],[x.average===null?'—':x.average.toFixed(1)+'★','Average rating'],[''+x.authors,'Authors']].map(v=>'<div class="arc-panel" style="margin:0;padding:13px"><strong style="font-size:25px">'+v[0]+'</strong><div class="arc-help">'+v[1]+'</div></div>').join('')+'</div>'+
       '<p class="arc-help">'+x.fiveStars+' five-star reads · Page total includes only recorded page counts.</p><h4>Month by month</h4>'+monthRows+
       '<h4 style="margin-top:18px">Your completed books</h4><div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px">'+(covers||'<p class="arc-help">No completed books found for this year.</p>')+'</div>'+
-      '<div class="arc-actions" style="margin-top:16px"><button type="button" id="btpYearMakeImage" '+(x.books.length?'':'disabled')+'>Create share image</button><button type="button" class="secondary" id="btpYearDownload" disabled>Save image</button><button type="button" class="secondary" id="btpYearShare" disabled>Share to apps</button><button type="button" class="secondary" id="btpYearTestEmail" disabled>Email me a test</button></div>'+
+      '<div class="arc-actions" style="margin-top:16px"><button type="button" id="btpYearMakeImage" '+(x.books.length?'':'disabled')+'>Create share image</button><button type="button" class="secondary" id="btpYearDownload" disabled>Save image</button><button type="button" class="secondary" id="btpYearShare" disabled>Share to apps</button></div>'+
       '<div id="btpYearImagePreview" style="margin-top:12px"></div>'+
       '<div class="arc-actions" style="margin-top:10px;flex-wrap:wrap">'+
       ['Instagram','Facebook','Messenger','WhatsApp','Threads','X','TikTok','Snapchat','Pinterest','LinkedIn','Bluesky','Mastodon','Tumblr','Telegram','Reddit','Discord','Signal'].map(p=>'<button type="button" class="secondary" data-btp-year-platform="'+p.toLowerCase()+'">'+p+'</button>').join('')+'</div>'+
@@ -353,59 +352,45 @@
     else{throw new Error('Share is not supported here. Save the image and share it from Photos.');}
   }
 
-  async function sendYearReviewTestEmail() {
-    if (!yearReviewPayload || !yearReviewBlob) {
-      alert('Create the share image first.');
-      return;
-    }
-    if (!confirm('Send a private TEST email with this preview image to the email address on your signed-in BTP account? No one else will receive it.')) return;
-    const button = $('btpYearTestEmail'), status = $('btpYearReviewStatus');
-    if (button) button.disabled = true;
-    if (status) status.textContent = 'Preparing your private test email…';
-    try {
-      const current = await session();
-      if (!current?.access_token) throw new Error('Please sign in again before sending the test email.');
-      if (yearReviewBlob.size > 2.5 * 1024 * 1024) throw new Error('The share image is too large to embed in this test email. Save and share it from the app instead.');
-      const bytes = new Uint8Array(await yearReviewBlob.arrayBuffer());
-      let binary = '';
-      for (let i = 0; i < bytes.length; i += 0x8000) {
-        binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-      }
-      const imageBase64 = btoa(binary);
-      const stats = yearReviewStats(yearReviewPayload);
-      const response = await fetch(EMAIL_URL + '/year-review/test-email', {
-        method: 'POST',
-        headers: {
-          'Authorization': 'Bearer ' + current.access_token,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          year: Number(yearReviewPayload.year || 2026),
-          books: stats.books.length,
-          pages: stats.pages,
-          average: stats.average,
-          fiveStars: stats.fiveStars,
-          imageBase64
-        })
-      });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.error || 'The test email could not be sent (' + response.status + ').');
-      if (status) status.textContent = 'Private test email sent to your signed-in account address. Resend ID: ' + (result.id || 'accepted') + '.';
-    } catch (error) {
-      if (status) status.textContent = error.message || 'Could not send the test email.';
-      alert(error.message || 'Could not send the test email.');
-    } finally {
-      if (button) button.disabled = false;
-    }
-  }
-
   async function loadYearReviewPreview() {
     const status=$('btpYearReviewStatus'),button=$('btpYearReviewLoad');
     if(!authUser){if(status)status.textContent='Sign in to your BTP account first.';return;}
     if(button)button.disabled=true;if(status)status.textContent='Securely reading your latest cloud backup…';
-    try{const payload=await getYearReviewPreview(2026);renderYearReview(payload);if(status)status.textContent='Preview loaded from your private cloud backup. Generated '+new Date(payload.generatedAt).toLocaleString()+'.';}
+    try{const selected=$('btpYearReviewYear');const year=selected?Number(selected.value):getYearReviewTargetYear();const payload=await getYearReviewPreview(year);renderYearReview(payload);if(status)status.textContent='Loaded your '+year+' review from your private cloud backup. Generated '+new Date(payload.generatedAt).toLocaleString()+'.';}
     catch(e){if(status)status.textContent=e.message||'Could not load the preview.';}
     finally{if(button)button.disabled=false;}
+  }
+
+  function ukCalendarDate() {
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Europe/London', year: 'numeric', month: 'numeric', day: 'numeric'
+    }).formatToParts(new Date());
+    const value = {};
+    parts.forEach(part => { if (part.type !== 'literal') value[part.type] = Number(part.value); });
+    return value;
+  }
+  function getYearReviewTargetYear() {
+    const date = ukCalendarDate();
+    return date.month === 12 ? date.year : date.year - 1;
+  }
+  function yearReviewPanelMarkup() {
+    const date = ukCalendarDate();
+    const inRevealWindow = date.month === 12 && date.day >= 18 && date.day <= 31;
+    const archiveAvailable = date.year > 2026 || (date.year === 2026 && inRevealWindow);
+    if (!inRevealWindow && !archiveAvailable) return '';
+    const targetYear = getYearReviewTargetYear();
+    const heading = inRevealWindow ? targetYear + ' Year in Review' : 'Year in Review archive';
+    const intro = inRevealWindow
+      ? 'Your year is nearly complete. Create your private reading review from your latest cloud backup.'
+      : 'Revisit your reading years using your private cloud backup. Choose a year and load its review.';
+    const options = Array.from({length: Math.max(1, targetYear - 2019)}, (_,i) => targetYear - i)
+      .map(year => '<option value="' + year + '"' + (year === targetYear ? ' selected' : '') + '>' + year + '</option>').join('');
+    return '<section class="arc-panel" id="btpYearReviewPanel">' +
+      '<h3>' + heading + '</h3><p>' + intro + '</p>' +
+      '<div class="field"><label for="btpYearReviewYear">Review year</label><select id="btpYearReviewYear">' + options + '</select></div>' +
+      '<button type="button" id="btpYearReviewLoad">Load my Year in Review</button>' +
+      '<p class="arc-help" id="btpYearReviewStatus" role="status" aria-live="polite">Your backup is only read after you press the button.</p>' +
+      '<div id="btpYearReviewResult"></div></section>';
   }
 
   function panelMarkup() {
@@ -445,13 +430,7 @@
         <div class="arc-actions"><button type="button" class="secondary" id="btpSignOut" hidden>Sign out</button></div>
         <p id="btpAuthMessage" class="arc-help" role="status" aria-live="polite"></p>
       </section>
-      <section class="arc-panel" id="btpYearReviewPanel">
-        <h3>2026 Year in Review · Private test</h3>
-        <p>Preview your year using the latest cloud backup. This read-only test sends no email and publishes nothing.</p>
-        <button type="button" id="btpYearReviewLoad">Load my 2026 preview</button>
-        <p class="arc-help" id="btpYearReviewStatus" role="status" aria-live="polite">Your backup is only read after you press the button.</p>
-        <div id="btpYearReviewResult"></div>
-      </section>`;
+      ${yearReviewPanelMarkup()}`;
   }
   function installPanel() {
     const container = document.querySelector('.arc-settings-grid');
@@ -497,7 +476,6 @@
         btpSignOut: signOut, btpCloudBackup: backupDevice, btpCloudRestore: restoreCloud,
         btpYearReviewLoad: loadYearReviewPreview, btpYearMakeImage: makeYearReviewImage,
         btpYearDownload: downloadYearReviewImage, btpYearShare: shareYearReview,
-        btpYearTestEmail: sendYearReviewTestEmail
       };
       if (actions[id]) actions[id]();
       const platform = event.target?.dataset?.btpYearPlatform;
