@@ -231,15 +231,24 @@
     const books = (payload.backup.books || []).filter(b => {
       if (b.status !== 'read') return false;
       const date = String(b.dateRead || '');
-      const y = /^\d{4}$/.test(String(b.readYear || '')) ? String(b.readYear) : date.slice(0, 4);
+      const historicMonth = String(b.readMonth || '');
+      const y = /^\d{4}$/.test(String(b.readYear || '')) ? String(b.readYear) :
+        (/^\d{4}-\d{2}$/.test(historicMonth) ? historicMonth.slice(0, 4) : date.slice(0, 4));
       return y === year;
-    }).sort((a,b) => String(a.dateRead || '').localeCompare(String(b.dateRead || '')));
+    }).sort((a,b) => String(a.readMonth || a.dateRead || '').localeCompare(String(b.readMonth || b.dateRead || '')));
     const rated = books.filter(b => Number(b.rating) > 0);
     const authors = new Set(books.map(b => String(b.author || '').trim()).filter(Boolean));
     const pages = books.reduce((n,b) => n + (Number(b.pages) > 0 ? Number(b.pages) : 0), 0);
     const average = rated.length ? rated.reduce((n,b) => n + Number(b.rating), 0) / rated.length : null;
     const months = Array(12).fill(0);
-    books.forEach(b => { const date = String(b.dateRead || ''); const m = /^\d{4}-\d{2}-\d{2}$/.test(date) ? Number(date.slice(5,7)) : 0; if (m >= 1 && m <= 12) months[m-1]++; });
+    books.forEach(b => {
+      const historicMonth = String(b.readMonth || '');
+      const date = String(b.dateRead || '');
+      const monthText = /^\d{4}-\d{2}$/.test(historicMonth) ? historicMonth.slice(5,7) : date.slice(5,7);
+      const monthYear = /^\d{4}-\d{2}$/.test(historicMonth) ? historicMonth.slice(0,4) : date.slice(0,4);
+      const m = monthYear === year && /^\d{2}$/.test(monthText) ? Number(monthText) : 0;
+      if (m >= 1 && m <= 12) months[m-1]++;
+    });
     return {year,books,rated,authors:authors.size,pages,average,fiveStars:rated.filter(b=>Number(b.rating)>=5).length,months};
   }
   function renderYearReview(payload) {
