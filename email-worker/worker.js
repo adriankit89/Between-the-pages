@@ -444,6 +444,7 @@ async function enrichBook(details) {
   details.description = metadata.description;
   details.genre = metadata.genre;
   return details;
+}
 
 async function verifyWebhook(request, rawBody, secret) {
   const id = request.headers.get("svix-id") || "";
