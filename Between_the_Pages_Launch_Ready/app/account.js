@@ -277,7 +277,7 @@
       '<div id="btpYearImagePreview" style="margin-top:12px"></div>'+
       '<div class="arc-actions" style="margin-top:10px;flex-wrap:wrap">'+"
       ['Instagram','Facebook','WhatsApp'].map(p=>'<button type="button" class="secondary" data-btp-year-platform="'+p.toLowerCase()+'" disabled>'+p+'</button>').join('')+'<button type="button" class="secondary" id="btpYearShare" disabled>More sharing options</button></div>'+"
-      '<p class="arc-help">Instagram and Facebook open their apps after saving the image so you can attach it to a post or story. WhatsApp opens a message with your caption; attach the saved image if needed. More sharing options opens the iPhone share sheet with the image.</p></div>';
+      '<p class="arc-help">Instagram and Facebook download the image and open the app so you can attach it to a post or story. WhatsApp opens a message with your caption; attach the downloaded image if needed. More sharing options opens the iPhone share sheet with the image attached where supported.</p></div>';
   }
   async function createYearReviewImage() {
     if (!yearReviewPayload) throw new Error('Load your preview first.');
