@@ -273,12 +273,12 @@
       [[''+x.books.length,'Books finished'],[x.pages.toLocaleString(),'Pages listed'],[x.average===null?'—':x.average.toFixed(1)+'★','Average rating'],[''+x.authors,'Authors']].map(v=>'<div class="arc-panel" style="margin:0;padding:13px"><strong style="font-size:25px">'+v[0]+'</strong><div class="arc-help">'+v[1]+'</div></div>').join('')+'</div>'+
       '<p class="arc-help">'+x.fiveStars+' five-star reads · Page total includes only recorded page counts.</p><h4>Month by month</h4>'+monthRows+
       '<h4 style="margin-top:18px">Your completed books</h4><div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px">'+(covers||'<p class="arc-help">No completed books found for this year.</p>')+'</div>'+
-      '<div class="arc-actions" style="margin-top:16px"><button type="button" id="btpYearMakeImage" '+(x.books.length?'':'disabled')+'>Create share image</button><button type="button" class="secondary" id="btpYearDownload" disabled>Save image</button><button type="button" class="secondary" id="btpYearShare" disabled>Share to apps</button></div>'+
+      '<div class="arc-actions" style="margin-top:16px"><button type="button" id="btpYearMakeImage" '+(x.books.length?'':'disabled')+'>Create share image</button><button type="button" class="secondary" id="btpYearDownload" disabled>Save image</button></div>'+"
       '<div id="btpYearImagePreview" style="margin-top:12px"></div>'+
       '<div class="arc-actions" style="margin-top:10px;flex-wrap:wrap">'+
-      ['Instagram','Facebook','Messenger','WhatsApp','Threads','X','TikTok','Snapchat','Pinterest','LinkedIn','Bluesky','Mastodon','Tumblr','Telegram','Reddit','Discord','Signal'].map(p=>'<button type="button" class="secondary" data-btp-year-platform="'+p.toLowerCase()+'">'+p+'</button>').join('')+'</div>'+
-      '<p class="arc-help">Use Share to apps to send the actual image. Platform shortcuts open the relevant app/site with a reading-year caption; some platforms require you to attach the saved image yourself.</p>'+
-      '<p class="arc-help">The image is created on this device. Share to apps opens the iPhone share sheet, including any compatible social apps installed on your phone.</p></div>';
+      '<div class="arc-actions" style="margin-top:10px;flex-wrap:wrap">'+"
+      ['Instagram','Facebook','WhatsApp'].map(p=>'<button type="button" class="secondary" data-btp-year-platform="'+p.toLowerCase()+'">'+p+'</button>').join('')+'<button type="button" class="secondary" id="btpYearShare" disabled>More sharing options</button></div>'+"
+      '<p class="arc-help">Instagram and Facebook open their apps after saving the image so you can attach it to a post or story. WhatsApp opens a message with your caption; attach the saved image if needed. More sharing options opens the iPhone share sheet with the image.</p></div>';
   }
   async function createYearReviewImage() {
     if (!yearReviewPayload) throw new Error('Load your preview first.');
@@ -319,30 +319,16 @@
     if (!yearReviewUrl) { alert('Create your share image first.'); return; }
     const x=yearReviewStats(yearReviewPayload);
     const caption=encodeURIComponent('My '+x.year+' between the pages: '+x.books.length+' books finished and '+x.pages.toLocaleString()+' pages listed. 📚');
-    const site=encodeURIComponent(window.location.origin);
-    const urls={
-      whatsapp:'https://wa.me/?text='+caption,
-      facebook:'https://www.facebook.com/sharer/sharer.php?u='+site,
-      threads:'https://www.threads.net/intent/post?text='+caption,
-      x:'https://twitter.com/intent/tweet?text='+caption,
-      pinterest:'https://www.pinterest.com/pin/create/button/?url='+site+'&description='+caption,
-      linkedin:'https://www.linkedin.com/sharing/share-offsite/?url='+site,
-      bluesky:'https://bsky.app/intent/compose?text='+caption,
-      telegram:'https://t.me/share/url?url='+site+'&text='+caption,
-      reddit:'https://www.reddit.com/submit?url='+site+'&title='+caption,
-      instagram:'https://www.instagram.com/',
-      tiktok:'https://www.tiktok.com/',
-      snapchat:'https://www.snapchat.com/',
-      messenger:'https://www.messenger.com/',
-      mastodon:'https://mastodon.social/share?text='+caption,
-      tumblr:'https://www.tumblr.com/widgets/share/tool?canonicalUrl='+site+'&caption='+caption,
-      discord:'https://discord.com/channels/@me',
-      signal:'https://signal.me/'
-    };
-    if (platform==='instagram'||platform==='tiktok') downloadYearReviewImage();
-    if (urls[platform]) window.open(urls[platform], '_blank', 'noopener,noreferrer');
+    if (platform==='whatsapp') {
+      downloadYearReviewImage();
+      window.open('https://wa.me/?text='+caption, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    if (platform==='instagram' || platform==='facebook') {
+      downloadYearReviewImage();
+      window.open(platform==='instagram'?'https://www.instagram.com/':'https://www.facebook.com/', '_blank', 'noopener,noreferrer');
+    }
   }
-
   async function makeYearReviewImage() {
     const b=$('btpYearMakeImage');if(b)b.disabled=true;
     try{await createYearReviewImage();}catch(e){alert(e.message||'Could not create image.');}
