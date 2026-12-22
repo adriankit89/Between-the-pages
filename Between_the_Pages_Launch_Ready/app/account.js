@@ -273,10 +273,10 @@
       [[''+x.books.length,'Books finished'],[x.pages.toLocaleString(),'Pages listed'],[x.average===null?'—':x.average.toFixed(1)+'★','Average rating'],[''+x.authors,'Authors']].map(v=>'<div class="arc-panel" style="margin:0;padding:13px"><strong style="font-size:25px">'+v[0]+'</strong><div class="arc-help">'+v[1]+'</div></div>').join('')+'</div>'+
       '<p class="arc-help">'+x.fiveStars+' five-star reads · Page total includes only recorded page counts.</p><h4>Month by month</h4>'+monthRows+
       '<h4 style="margin-top:18px">Your completed books</h4><div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px">'+(covers||'<p class="arc-help">No completed books found for this year.</p>')+'</div>'+
-      '<div class="arc-actions" style="margin-top:16px"><button type="button" id="btpYearMakeImage" '+(x.books.length?'':'disabled')+'>Create share image</button><button type="button" class="secondary" id="btpYearDownload" disabled>Save image</button></div>'
+      '<div class="arc-actions" style="margin-top:16px"><button type="button" id="btpYearMakeImage" '+(x.books.length?'':'disabled')+'>Create share image</button><button type="button" class="secondary" id="btpYearDownload" disabled>Save image</button></div>'+
       '<div id="btpYearImagePreview" style="margin-top:12px"></div>'+
-      '<div class="arc-actions" style="margin-top:10px;flex-wrap:wrap">'
-      ['Instagram','Facebook','WhatsApp'].map(p=>'<button type="button" class="secondary" data-btp-year-platform="'+p.toLowerCase()+'" disabled>'+p+'</button>').join('')+'<button type="button" class="secondary" id="btpYearShare" disabled>More sharing options</button></div>'
+      '<div class="arc-actions" style="margin-top:10px;flex-wrap:wrap">'+
+      ['Instagram','Facebook','WhatsApp'].map(p=>'<button type="button" class="secondary" data-btp-year-platform="'+p.toLowerCase()+'" disabled>'+p+'</button>').join('')+'<button type="button" class="secondary" id="btpYearShare" disabled>More sharing options</button></div>'+
       '<p class="arc-help">Instagram and Facebook download the image and open the app so you can attach it to a post or story. WhatsApp opens a message with your caption; attach the downloaded image if needed. More sharing options opens the iPhone share sheet with the image attached where supported.</p></div>';
   }
   async function createYearReviewImage() {
