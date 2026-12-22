@@ -275,9 +275,8 @@
       '<h4 style="margin-top:18px">Your completed books</h4><div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px">'+(covers||'<p class="arc-help">No completed books found for this year.</p>')+'</div>'+
       '<div class="arc-actions" style="margin-top:16px"><button type="button" id="btpYearMakeImage" '+(x.books.length?'':'disabled')+'>Create share image</button><button type="button" class="secondary" id="btpYearDownload" disabled>Save image</button></div>'+"
       '<div id="btpYearImagePreview" style="margin-top:12px"></div>'+
-      '<div class="arc-actions" style="margin-top:10px;flex-wrap:wrap">'+
       '<div class="arc-actions" style="margin-top:10px;flex-wrap:wrap">'+"
-      ['Instagram','Facebook','WhatsApp'].map(p=>'<button type="button" class="secondary" data-btp-year-platform="'+p.toLowerCase()+'">'+p+'</button>').join('')+'<button type="button" class="secondary" id="btpYearShare" disabled>More sharing options</button></div>'+"
+      ['Instagram','Facebook','WhatsApp'].map(p=>'<button type="button" class="secondary" data-btp-year-platform="'+p.toLowerCase()+'" disabled>'+p+'</button>').join('')+'<button type="button" class="secondary" id="btpYearShare" disabled>More sharing options</button></div>'+"
       '<p class="arc-help">Instagram and Facebook open their apps after saving the image so you can attach it to a post or story. WhatsApp opens a message with your caption; attach the saved image if needed. More sharing options opens the iPhone share sheet with the image.</p></div>';
   }
   async function createYearReviewImage() {
@@ -312,7 +311,7 @@
     if(!yearReviewBlob)throw new Error('Could not create the share image.');
     yearReviewUrl=URL.createObjectURL(yearReviewBlob);
     $('btpYearImagePreview').innerHTML='<img src="'+yearReviewUrl+'" alt="Your '+x.year+' Year in Review share image" style="display:block;width:100%;max-width:520px;border-radius:14px;border:1px solid var(--line)">';
-    $('btpYearDownload').disabled=false;$('btpYearShare').disabled=false;
+    $('btpYearDownload').disabled=false;$('btpYearShare').disabled=false;document.querySelectorAll('[data-btp-year-platform]').forEach(b=>b.disabled=false);
   }
   function openYearReviewPlatform(platform) {
     if (!yearReviewPayload) return;
