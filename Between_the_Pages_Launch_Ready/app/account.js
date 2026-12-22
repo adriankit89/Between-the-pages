@@ -262,7 +262,7 @@
     const peak = Math.max(0,...x.months);
     const monthRows = x.months.map((n,i) => '<div style="display:flex;gap:8px;align-items:center;margin:5px 0"><span style="width:30px;font-size:12px">'+monthNames[i]+'</span><span style="flex:1;background:var(--line);height:8px;border-radius:8px;overflow:hidden"><i style="display:block;background:var(--green);height:8px;width:'+(peak?Math.round(n/peak*100):0)+'%"></i></span><b>'+n+'</b></div>').join('');
     const covers = x.books.map(b => {
-      const src = payload.backup.coverCache?.[b.id] || b.coverUrl || b.cover || b.cover_url || '';
+      const src = data.coverCache?.[b.id] || payload.backup.coverCache?.[b.id] || b.coverUrl || b.cover || b.cover_url || '';
       return '<div style="aspect-ratio:2/3;background:var(--rose);border-radius:7px;overflow:hidden;display:flex;align-items:center;justify-content:center;text-align:center;font:600 12px Georgia;padding:5px">'+
         (/^https:\/\/[^"'<> ]+$/i.test(String(src)) ? '<img src="'+safeText(src)+'" alt="'+safeText(b.title||'Book')+'" style="width:100%;height:100%;object-fit:cover">' : safeText(b.title||'Book'))+'</div>';
     }).join('');
@@ -295,7 +295,7 @@
     for(let i=0;i<books.length;i++){
       const b=books[i],xx=76+(i%columns)*(cw+gap),yy=gridTop+Math.floor(i/columns)*rowStep;
       g.fillStyle='#fffdf8';g.fillRect(xx,yy,cw,ch);
-      const src=yearReviewPayload.backup.coverCache?.[b.id]||b.coverUrl||b.cover||b.cover_url||'';
+      const src=data.coverCache?.[b.id]||yearReviewPayload.backup.coverCache?.[b.id]||b.coverUrl||b.cover||b.cover_url||'';
       if(/^https:\/\/[^"'<> ]+$/i.test(String(src))){
         try{const im=new Image();im.crossOrigin='anonymous';await new Promise((ok,no)=>{im.onload=ok;im.onerror=no;im.src=src;});const scale=Math.max(cw/im.width,ch/im.height),w=im.width*scale,h=im.height*scale;g.drawImage(im,xx+(cw-w)/2,yy+(ch-h)/2,w,h);continue;}catch(_){}
       }
