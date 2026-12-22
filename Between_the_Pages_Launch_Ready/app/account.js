@@ -239,7 +239,7 @@
     const pages = books.reduce((n,b) => n + (Number(b.pages) > 0 ? Number(b.pages) : 0), 0);
     const average = rated.length ? rated.reduce((n,b) => n + Number(b.rating), 0) / rated.length : null;
     const months = Array(12).fill(0);
-    books.forEach(b => { const m = Number(String(b.dateRead || '').slice(5,7)); if (m >= 1 && m <= 12) months[m-1]++; });
+    books.forEach(b => { const date = String(b.dateRead || ''); const m = /^\d{4}-\d{2}-\d{2}$/.test(date) ? Number(date.slice(5,7)) : 0; if (m >= 1 && m <= 12) months[m-1]++; });
     return {year,books,rated,authors:authors.size,pages,average,fiveStars:rated.filter(b=>Number(b.rating)>=5).length,months};
   }
   function renderYearReview(payload) {
@@ -303,7 +303,7 @@
     if(!yearReviewBlob)throw new Error('Could not create the share image.');
     yearReviewUrl=URL.createObjectURL(yearReviewBlob);
     $('btpYearImagePreview').innerHTML='<img src="'+yearReviewUrl+'" alt="Your '+x.year+' Year in Review share image" style="display:block;width:100%;max-width:520px;border-radius:14px;border:1px solid var(--line)">';
-    $('btpYearDownload').disabled=false;$('btpYearShare').disabled=false;$('btpYearTestEmail').disabled=false;
+    $('btpYearDownload').disabled=false;$('btpYearShare').disabled=false;
   }
   function openYearReviewPlatform(platform) {
     if (!yearReviewPayload) return;
