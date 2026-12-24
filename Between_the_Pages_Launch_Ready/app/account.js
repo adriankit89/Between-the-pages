@@ -276,6 +276,19 @@
       '<div class="arc-actions" style="margin-top:16px"><button type="button" id="btpYearMakeImage" '+(x.books.length?'':'disabled')+'>Create share image</button><button type="button" class="secondary" id="btpYearDownload" disabled>Save image</button></div>'+
       '<div id="btpYearImagePreview" style="margin-top:12px"></div>'+
       '<div class="arc-actions" style="margin-top:10px;flex-wrap:wrap">'+
+      '<button type="button" class="secondary" id="btpYearShare" disabled><span aria-hidden="true">↗</span> Share image</button></div>'+
+      '<p class="arc-help">Share your Year in Review image using the iPhone share sheet. Choose Instagram, Facebook, WhatsApp, Messages or another available app.</p></div>';;
+    }).join('');
+    host.innerHTML = '<div style="border-top:1px solid var(--line);margin-top:18px;padding-top:16px">'+
+      '<span class="arc-eyebrow">PRIVATE · NOT SHARED</span><h3>Your '+x.year+' between the pages</h3>'+
+      '<p class="arc-help">Read-only preview from your private cloud backup. Only books marked Finished with a completion date or recorded historic month in '+x.year+' are included. Historic months do not imply an exact completion day. Nothing has been sent or shared.</p>'+
+      '<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:14px 0">'+
+      [[''+x.books.length,'Books finished'],[x.pages.toLocaleString(),'Pages listed'],[x.average===null?'—':x.average.toFixed(1)+'★','Average rating'],[''+x.authors,'Authors']].map(v=>'<div class="arc-panel" style="margin:0;padding:13px"><strong style="font-size:25px">'+v[0]+'</strong><div class="arc-help">'+v[1]+'</div></div>').join('')+'</div>'+
+      '<p class="arc-help">'+x.fiveStars+' five-star reads · Page total includes only recorded page counts.</p><h4>Month by month</h4>'+monthRows+
+      '<h4 style="margin-top:18px">Your completed books</h4><div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px">'+(covers||'<p class="arc-help">No completed books found for this year.</p>')+'</div>'+
+      '<div class="arc-actions" style="margin-top:16px"><button type="button" id="btpYearMakeImage" '+(x.books.length?'':'disabled')+'>Create share image</button><button type="button" class="secondary" id="btpYearDownload" disabled>Save image</button></div>'+
+      '<div id="btpYearImagePreview" style="margin-top:12px"></div>'+
+      '<div class="arc-actions" style="margin-top:10px;flex-wrap:wrap">'+
       [
         {name:'Instagram',key:'instagram',logo:'<svg viewBox="0 0 24 24" aria-hidden="true" style="width:19px;height:19px;vertical-align:middle;margin-right:7px"><defs><linearGradient id="btpIg" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#feda75"/><stop offset=".5" stop-color="#d62976"/><stop offset="1" stop-color="#4f5bd5"/></linearGradient></defs><rect x="3" y="3" width="18" height="18" rx="5" fill="none" stroke="url(#btpIg)" stroke-width="2.4"/><circle cx="12" cy="12" r="4" fill="none" stroke="#d62976" stroke-width="2"/><circle cx="17.5" cy="6.8" r="1.2" fill="#d62976"/></svg>'},
         {name:'Facebook',key:'facebook',logo:'<svg viewBox="0 0 24 24" aria-hidden="true" style="width:19px;height:19px;vertical-align:middle;margin-right:7px"><circle cx="12" cy="12" r="11" fill="#1877f2"/><path fill="#fff" d="M13.5 20v-7h2.4l.4-2.8h-2.8V8.4c0-.8.3-1.4 1.4-1.4h1.5V4.5c-.3 0-1.2-.1-2.2-.1-2.2 0-3.7 1.3-3.7 3.8v2.1H8v2.8h2.5v7z"/></svg>'},
