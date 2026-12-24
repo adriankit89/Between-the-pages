@@ -276,8 +276,12 @@
       '<div class="arc-actions" style="margin-top:16px"><button type="button" id="btpYearMakeImage" '+(x.books.length?'':'disabled')+'>Create share image</button><button type="button" class="secondary" id="btpYearDownload" disabled>Save image</button></div>'+
       '<div id="btpYearImagePreview" style="margin-top:12px"></div>'+
       '<div class="arc-actions" style="margin-top:10px;flex-wrap:wrap">'+
-      ['Instagram','Facebook','WhatsApp'].map(p=>'<button type="button" class="secondary" data-btp-year-platform="'+p.toLowerCase()+'" disabled>'+p+'</button>').join('')+'<button type="button" class="secondary" id="btpYearShare" disabled>More sharing options</button></div>'+
-      '<p class="arc-help">Instagram and Facebook download the image and open the app so you can attach it to a post or story. WhatsApp opens a message with your caption; attach the downloaded image if needed. More sharing options opens the iPhone share sheet with the image attached where supported.</p></div>';
+      [
+        {name:'Instagram',key:'instagram',logo:'<svg viewBox="0 0 24 24" aria-hidden="true" style="width:19px;height:19px;vertical-align:middle;margin-right:7px"><defs><linearGradient id="btpIg" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#feda75"/><stop offset=".5" stop-color="#d62976"/><stop offset="1" stop-color="#4f5bd5"/></linearGradient></defs><rect x="3" y="3" width="18" height="18" rx="5" fill="none" stroke="url(#btpIg)" stroke-width="2.4"/><circle cx="12" cy="12" r="4" fill="none" stroke="#d62976" stroke-width="2"/><circle cx="17.5" cy="6.8" r="1.2" fill="#d62976"/></svg>'},
+        {name:'Facebook',key:'facebook',logo:'<svg viewBox="0 0 24 24" aria-hidden="true" style="width:19px;height:19px;vertical-align:middle;margin-right:7px"><circle cx="12" cy="12" r="11" fill="#1877f2"/><path fill="#fff" d="M13.5 20v-7h2.4l.4-2.8h-2.8V8.4c0-.8.3-1.4 1.4-1.4h1.5V4.5c-.3 0-1.2-.1-2.2-.1-2.2 0-3.7 1.3-3.7 3.8v2.1H8v2.8h2.5v7z"/></svg>'},
+        {name:'WhatsApp',key:'whatsapp',logo:'<svg viewBox="0 0 24 24" aria-hidden="true" style="width:19px;height:19px;vertical-align:middle;margin-right:7px"><circle cx="12" cy="11.5" r="9" fill="#25d366"/><path d="M7.5 18.5 6.8 21l3.1-1.1" fill="#25d366"/><path d="M9 7.5c-.5-.8-1-.6-1.3-.1-.5.7-.8 1.5-.4 2.5.8 2 2.8 4.1 5 4.9 1 .3 1.8 0 2.4-.6.5-.5.5-1 .1-1.3l-1.5-.9c-.3-.2-.6-.1-.8.2l-.6.7c-1.1-.4-2.1-1.4-2.6-2.5l.6-.7c.2-.3.2-.6 0-.9z" fill="#fff"/></svg>'}
+      ].map(p=>'<button type="button" class="secondary" data-btp-year-platform="'+p.key+'" disabled>'+p.logo+p.name+'</button>').join('')+'<button type="button" class="secondary" id="btpYearShare" disabled>More sharing options</button></div>'+
+      '<p class="arc-help">These buttons share the generated image through the iPhone share sheet. Choose Instagram, Facebook or WhatsApp there; direct posting is controlled by each app. More sharing options opens the same share sheet.</p></div>';
   }
   async function createYearReviewImage() {
     if (!yearReviewPayload) throw new Error('Load your preview first.');
@@ -405,19 +409,15 @@
     $('btpYearImagePreview').innerHTML='<img src="'+yearReviewUrl+'" alt="Your '+x.year+' Year in Review bookshelf image" style="display:block;width:100%;max-width:520px;border-radius:14px;border:1px solid var(--line)">';
     $('btpYearDownload').disabled=false;$('btpYearShare').disabled=false;document.querySelectorAll('[data-btp-year-platform]').forEach(b=>b.disabled=false);
   }
-  function openYearReviewPlatform(platform) {
+  async function openYearReviewPlatform(platform) {
     if (!yearReviewPayload) return;
-    if (!yearReviewUrl) { alert('Create your share image first.'); return; }
-    const x=yearReviewStats(yearReviewPayload);
-    const caption=encodeURIComponent('My '+x.year+' between the pages: '+x.books.length+' books finished and '+x.pages.toLocaleString()+' pages listed. 📚');
-    if (platform==='whatsapp') {
-      downloadYearReviewImage();
-      window.open('https://wa.me/?text='+caption, '_blank', 'noopener,noreferrer');
-      return;
-    }
-    if (platform==='instagram' || platform==='facebook') {
-      downloadYearReviewImage();
-      window.open(platform==='instagram'?'https://www.instagram.com/':'https://www.facebook.com/', '_blank', 'noopener,noreferrer');
+    if (!yearReviewBlob) { alert('Create your share image first.'); return; }
+    // iOS does not allow a website to force a destination app's post composer.
+    // Share the actual image file through the native sheet instead.
+    try {
+      await shareYearReview();
+    } catch (error) {
+      if (error && error.name !== 'AbortError') alert(error.message || 'Could not share the image.');
     }
   }
   async function makeYearReviewImage() {
@@ -564,7 +564,8 @@
         btpYearDownload: downloadYearReviewImage, btpYearShare: shareYearReview,
       };
       if (actions[id]) actions[id]();
-      const platform = event.target?.dataset?.btpYearPlatform;
+      const platformButton = event.target?.closest?.('[data-btp-year-platform]');
+      const platform = platformButton?.dataset?.btpYearPlatform;
       if (platform) openYearReviewPlatform(platform);
     });
     document.addEventListener('change', (event) => {
