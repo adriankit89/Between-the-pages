@@ -282,35 +282,127 @@
   async function createYearReviewImage() {
     if (!yearReviewPayload) throw new Error('Load your preview first.');
     const x = yearReviewStats(yearReviewPayload), c = document.createElement('canvas');
-    const books=x.books, columns=4, cw=240, ch=250, gap=18, rowStep=300, gridTop=650;
-    const rows=Math.ceil(books.length/columns), footerY=gridTop+rows*rowStep+35;
-    c.width=1200;c.height=Math.max(1600,footerY+80);const g=c.getContext('2d');
-    g.fillStyle='#f6f1e9';g.fillRect(0,0,c.width,c.height);
-    g.fillStyle='#292923';g.font='600 28px Georgia';g.fillText('BETWEEN THE PAGES',76,85);
-    g.fillStyle='#476b59';g.font='700 76px Georgia';g.fillText(x.year,76,180);
-    g.fillStyle='#77766e';g.font='28px Arial';g.fillText('A year of stories worth remembering',76,230);
-    const stats=[[String(x.books.length),'BOOKS FINISHED'],[x.pages.toLocaleString(),'PAGES LISTED'],[x.average===null?'—':x.average.toFixed(1)+'★','AVERAGE RATING'],[String(x.authors),'AUTHORS']];
-    stats.forEach((v,i)=>{const xx=76+(i%2)*530,yy=280+Math.floor(i/2)*140;g.fillStyle='#fffdf8';g.fillRect(xx,yy,490,110);g.fillStyle='#292923';g.font='700 48px Georgia';g.fillText(v[0],xx+22,yy+55);g.fillStyle='#77766e';g.font='18px Arial';g.fillText(v[1],xx+22,yy+85);});
-    g.fillStyle='#292923';g.font='600 30px Georgia';g.fillText('THE BOOKS THAT MADE THE YEAR',76,610);
-    for(let i=0;i<books.length;i++){
-      const b=books[i],xx=76+(i%columns)*(cw+gap),yy=gridTop+Math.floor(i/columns)*rowStep;
-      g.fillStyle='#fffdf8';g.fillRect(xx,yy,cw,ch);
-      const src=data.coverCache?.[b.id]||yearReviewPayload.backup.coverCache?.[b.id]||b.coverUrl||b.cover||b.cover_url||'';
-      if(/^https:\/\/[^"'<> ]+$/i.test(String(src))){
-        try{const im=new Image();im.crossOrigin='anonymous';await new Promise((ok,no)=>{im.onload=ok;im.onerror=no;im.src=src;});const scale=Math.max(cw/im.width,ch/im.height),w=im.width*scale,h=im.height*scale;g.drawImage(im,xx+(cw-w)/2,yy+(ch-h)/2,w,h);continue;}catch(_){}
-      }
-      g.fillStyle=['#e5eee7','#f2e5df','#eee5d5'][i%3];g.fillRect(xx+5,yy+5,cw-10,ch-10);
-      g.fillStyle='#292923';g.font='600 22px Georgia';
-      const words=String(b.title||'Book').split(/\s+/);let line='',lines=[];
-      words.forEach(w=>{const next=line?line+' '+w:w;if(g.measureText(next).width>190&&line){lines.push(line);line=w;}else line=next;});
-      if(line)lines.push(line);lines.slice(0,5).forEach((v,n)=>g.fillText(v,xx+22,yy+130+n*30));
-      g.fillStyle='#77766e';g.font='16px Arial';g.fillText(String(b.author||'').slice(0,28),xx+22,yy+285);
+    const g = c.getContext('2d');
+    const featured = x.books.slice(0, 12);
+    c.width = 1200; c.height = 1800;
+
+    // Warm timber background and the compact Between the Pages header.
+    const wood = g.createLinearGradient(0,0,1200,1800);
+    wood.addColorStop(0,'#70401f'); wood.addColorStop(.45,'#4b2918'); wood.addColorStop(1,'#754323');
+    g.fillStyle=wood; g.fillRect(0,0,c.width,c.height);
+    g.fillStyle='#24150f'; g.fillRect(28,28,1144,1744);
+    const inner=g.createLinearGradient(0,0,1200,0);
+    inner.addColorStop(0,'#563019');inner.addColorStop(.5,'#774526');inner.addColorStop(1,'#563019');
+    g.fillStyle=inner;g.fillRect(42,42,1116,1716);
+
+    // Fine timber grain, kept subtle so it does not compete with covers or figures.
+    g.save();g.globalAlpha=.10;g.strokeStyle='#e3b77a';g.lineWidth=1;
+    for(let y=55;y<1750;y+=23){g.beginPath();g.moveTo(45,y);g.bezierCurveTo(330,y-5,760,y+7,1155,y-2);g.stroke();}
+    g.restore();
+
+    // Green open-book mark.
+    g.save();g.translate(600,88);g.fillStyle='#174c32';g.strokeStyle='#d7b36d';g.lineWidth=4;
+    g.beginPath();g.moveTo(-8,-2);g.quadraticCurveTo(-75,-42,-130,-22);g.lineTo(-130,38);g.quadraticCurveTo(-65,20,-8,54);g.closePath();g.fill();g.stroke();
+    g.beginPath();g.moveTo(8,-2);g.quadraticCurveTo(75,-42,130,-22);g.lineTo(130,38);g.quadraticCurveTo(65,20,8,54);g.closePath();g.fill();g.stroke();
+    g.strokeStyle='#e7d3a5';g.lineWidth=3;
+    for(let yy=-10;yy<28;yy+=14){g.beginPath();g.moveTo(25,yy);g.quadraticCurveTo(72,yy-14,105,yy-9);g.stroke();g.beginPath();g.moveTo(-25,yy);g.quadraticCurveTo(-72,yy-14,-105,yy-9);g.stroke();}
+    g.restore();
+
+    g.textAlign='center';g.fillStyle='#f5e5c5';g.shadowColor='#160d08';g.shadowBlur=7;
+    g.font='bold 66px Georgia';g.fillText('Between the Pages',600,190);
+    g.font='italic 42px Georgia';g.fillText('Year in Review',600,246);
+    g.shadowBlur=0;
+
+    function plaque(x0,y0,w,h,label,value){
+      const p=g.createLinearGradient(x0,y0,x0,y0+h);
+      p.addColorStop(0,'#f8e7bd');p.addColorStop(.5,'#e8c98c');p.addColorStop(1,'#c99a55');
+      g.fillStyle='#392315';g.fillRect(x0-5,y0-5,w+10,h+10);
+      g.fillStyle=p;g.fillRect(x0,y0,w,h);
+      g.strokeStyle='#80501f';g.lineWidth=4;g.strokeRect(x0+3,y0+3,w-6,h-6);
+      g.fillStyle='#21432e';g.textAlign='center';g.font='bold 25px Georgia';g.fillText(label,x0+w/2,y0+39);
+      g.font='bold 48px Georgia';g.fillText(value,x0+w/2,y0+91);
     }
-    g.fillStyle='#476b59';g.font='600 22px Georgia';g.fillText('Stories stay with us.',76,footerY);
+    plaque(475,278,250,74,'YEAR',x.year);
+
+    function shelf(y){
+      const s=g.createLinearGradient(0,y,0,y+28);
+      s.addColorStop(0,'#c58a4c');s.addColorStop(.35,'#8b512b');s.addColorStop(1,'#4b2817');
+      g.fillStyle=s;g.fillRect(35,y,1130,30);
+      g.strokeStyle='#d19a5d';g.lineWidth=3;g.strokeRect(35,y,1130,30);
+      g.strokeStyle='#3a1e12';g.lineWidth=2;g.beginPath();g.moveTo(35,y+27);g.lineTo(1165,y+27);g.stroke();
+    }
+    function fallbackCover(book, x0, y0, w, h, index){
+      const palettes=[['#173653','#d6b56e'],['#28708a','#f4e1b4'],['#254b37','#e6d1a0'],['#b5c7ca','#253d4c'],['#a64b35','#f8dfb0'],['#e9d8b7','#40291c']];
+      const colors=palettes[index%palettes.length], grad=g.createLinearGradient(x0,y0,x0+w,y0+h);
+      grad.addColorStop(0,colors[0]);grad.addColorStop(1,'#211b1a');
+      g.fillStyle=grad;g.fillRect(x0,y0,w,h);
+      g.strokeStyle=colors[1];g.lineWidth=3;g.strokeRect(x0+8,y0+8,w-16,h-16);
+      g.fillStyle=colors[1];g.textAlign='center';g.font='bold 20px Georgia';
+      const words=String(book.title||'A Novel').split(/\s+/);let lines=[],line='';
+      words.forEach(word=>{const next=line?line+' '+word:word;if(g.measureText(next).width>w-28&&line){lines.push(line);line=word;}else line=next;});
+      if(line)lines.push(line);
+      lines.slice(0,5).forEach((v,i)=>g.fillText(v,x0+w/2,y0+95+i*28));
+      g.font='14px Georgia';g.fillText(String(book.author||'').slice(0,24),x0+w/2,y0+h-22);
+    }
+    async function drawCover(book,x0,y0,w,h,index){
+      const src=data.coverCache?.[book.id]||yearReviewPayload.backup.coverCache?.[book.id]||book.coverUrl||book.cover||book.cover_url||'';
+      if(/^https:\/\/[^"'<> ]+$/i.test(String(src))){
+        try{
+          const im=new Image();im.crossOrigin='anonymous';
+          await new Promise((resolve,reject)=>{im.onload=resolve;im.onerror=reject;im.src=src;});
+          g.fillStyle='#24150f';g.fillRect(x0-4,y0-4,w+8,h+8);
+          const scale=Math.max(w/im.width,h/im.height),dw=im.width*scale,dh=im.height*scale;
+          g.save();g.beginPath();g.rect(x0,y0,w,h);g.clip();g.drawImage(im,x0+(w-dw)/2,y0+(h-dh)/2,dw,dh);g.restore();
+          return;
+        }catch(_){}
+      }
+      fallbackCover(book,x0,y0,w,h,index);
+    }
+
+    // Two equal shelves, six real BTP covers on each.
+    const coverW=166,coverH=258,gap=18,startX=51;
+    for(let i=0;i<12;i++){
+      const book=featured[i],col=i%6,row=Math.floor(i/6);
+      const xx=startX+col*(coverW+gap), yy=row===0?405:735;
+      if(book) await drawCover(book,xx,yy,coverW,coverH,i);
+      else {
+        g.fillStyle='#3d291c';g.fillRect(xx,yy,coverW,coverH);
+        g.strokeStyle='#bd9255';g.lineWidth=3;g.strokeRect(xx+7,yy+7,coverW-14,coverH-14);
+      }
+    }
+    shelf(690); shelf(1020);
+
+    // Twelve plain monthly spines. The number is the number of books completed in that month.
+    const monthNames=['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
+    const spineColors=['#174c3d','#71333b','#42552d','#874d54','#294b3b','#7d302e','#234d6b','#5b542b','#51406c','#98501f','#244d40','#244e69'];
+    const spineX=43,spineY=1070,spineW=84,spineH=292,spineGap=10;
+    for(let i=0;i<12;i++){
+      const xx=spineX+i*(spineW+spineGap), grad=g.createLinearGradient(xx,spineY,xx+spineW,spineY);
+      grad.addColorStop(0,'#17100d');grad.addColorStop(.18,spineColors[i]);grad.addColorStop(.82,spineColors[i]);grad.addColorStop(1,'#17100d');
+      g.fillStyle=grad;g.fillRect(xx,spineY,spineW,spineH);
+      g.strokeStyle='#c79a58';g.lineWidth=3;g.strokeRect(xx+2,spineY+2,spineW-4,spineH-4);
+      g.strokeStyle='#e1bd7c';g.lineWidth=2;
+      g.beginPath();g.moveTo(xx+8,spineY+20);g.lineTo(xx+spineW-8,spineY+20);g.moveTo(xx+8,spineY+spineH-20);g.lineTo(xx+spineW-8,spineY+spineH-20);g.stroke();
+      g.textAlign='center';g.fillStyle='#f5dfaa';g.font='bold 24px Georgia';g.fillText(monthNames[i],xx+spineW/2,spineY+82);
+      g.fillStyle='#fff0c9';g.font='bold 42px Georgia';g.fillText(String(x.months[i]||0),xx+spineW/2,spineY+168);
+      g.fillStyle='#d8b36e';g.font='20px Georgia';g.fillText('•  •  •',xx+spineW/2,spineY+232);
+    }
+    shelf(1380);
+
+    // Annual totals: only the three headline statistics from the approved design.
+    plaque(88,1440,300,112,'BOOKS READ',String(x.books.length));
+    plaque(450,1440,300,112,'PAGES READ',x.pages.toLocaleString());
+    plaque(812,1440,300,112,'AVERAGE RATING',x.average===null?'—':x.average.toFixed(1)+'★');
+
+    // Timber outer frame and base.
+    g.strokeStyle='#d09a5b';g.lineWidth=12;g.strokeRect(18,18,1164,1764);
+    g.fillStyle='#5a301a';g.fillRect(30,1580,1140,175);
+    g.strokeStyle='#b77b3e';g.lineWidth=5;g.strokeRect(30,1580,1140,175);
+
     yearReviewBlob=await new Promise(resolve=>c.toBlob(resolve,'image/png'));
     if(!yearReviewBlob)throw new Error('Could not create the share image.');
     yearReviewUrl=URL.createObjectURL(yearReviewBlob);
-    $('btpYearImagePreview').innerHTML='<img src="'+yearReviewUrl+'" alt="Your '+x.year+' Year in Review share image" style="display:block;width:100%;max-width:520px;border-radius:14px;border:1px solid var(--line)">';
+    $('btpYearImagePreview').innerHTML='<img src="'+yearReviewUrl+'" alt="Your '+x.year+' Year in Review bookshelf image" style="display:block;width:100%;max-width:520px;border-radius:14px;border:1px solid var(--line)">';
     $('btpYearDownload').disabled=false;$('btpYearShare').disabled=false;document.querySelectorAll('[data-btp-year-platform]').forEach(b=>b.disabled=false);
   }
   function openYearReviewPlatform(platform) {
